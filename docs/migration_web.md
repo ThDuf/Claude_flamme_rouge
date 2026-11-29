@@ -127,7 +127,8 @@ route seulement s'il ne l'a pas.
 - Garder les visuels **faits maison** : pas d'images officielles de la boîte (voir `portage_bga.md`).
 
 Fait ainsi : `board3d.js` est chargé seulement quand on choisit « Vue 3D ». Route en maillage, qui s'arrondit aux changements de pente (interpolation cubique monotone de l'altitude : ni bosse ni creux inventés), posée sur un sol qui suit l'altitude de la route la plus proche, même loin d'elle (class Terrain : moyenne des
-altitudes de la route pondérée par 1 / (distance + 1)^4, jamais au-dessus d'une route plus basse toute proche,
+altitudes de la route pondérée par 1 / (distance + 1)^4, plus des collines loin de la route (de 2 à 9 cases), jamais
+au-dessus d'une route plus basse toute proche,
 retour en douceur à la plaine au bord, 20 cases autour du parcours ; une texture de pelouse sur tout le sol), avec une
 bordure fine sous la chaussée (plus profonde, en terre, là où une route passe au-dessus d'une autre), bords, files, traits entre cases, damier
 d'arrivée ; coureurs articulés avec ombre portée, nom au-dessus, anneau doré pour celui qui choisit : roues à

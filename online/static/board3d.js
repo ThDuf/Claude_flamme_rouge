@@ -22,6 +22,8 @@ const TERRAIN_DROP = 0.12; // le terrain passe juste sous la chaussée (la bordu
 const TERRAIN_STEP = 0.6; // un point de terrain tous les 0,6 case
 const TERRAIN_MARGIN = 20; // le terrain déborde de 20 cases autour du parcours (au-delà : la plaine)
 const TERRAIN_EDGE = 8; // sur ses 8 dernières cases, il redescend en douceur au niveau de la plaine
+const TERRAIN_HILLS = 1.3; // hauteur des collines, loin de la route
+const TERRAIN_HILLS_FROM = 2, TERRAIN_HILLS_FULL = 9; // elles naissent à 2 cases de la route, pleines à 9
 const TERRAIN_RISE = 1.9; // il ne monte jamais au-dessus d'une route voisine plus basse (pente maximale vers elle)
 const GRASS_TILE = 2; // la texture de pelouse se répète toutes les 2 cases
 const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
@@ -49,7 +51,7 @@ function shade(hex, f) {
 }
 
 // ------------------------------------------------------------------ le terrain
-// Le sol suit l'altitude de la route la plus proche, même loin d'elle : chaque point prend la moyenne des altitudes
+// Le sol suit l'altitude de la route la plus proche, même loin d'elle (et loin de la route, des collines s'y ajoutent) : chaque point prend la moyenne des altitudes
 // de la route alentour, pondérée par 1 / (distance + 1)^4 (la plus proche l'emporte, et le passage d'une route à
 // l'autre reste doux). Jamais au-dessus d'une route plus basse toute proche (épingles, lacets : la route reste
 // visible). Sous la chaussée, le sol passe juste en dessous, caché par la bordure. Au bord du terrain, retour en
@@ -81,10 +83,11 @@ class Terrain {
     for (let j = 0; j < this.nz; j++) {
       for (let i = 0; i < this.nx; i++) {
         const x = this.x0 + i * TERRAIN_STEP, z = this.z0 + j * TERRAIN_STEP;
-        let sum = 0, weight = 0, upper = Infinity; // l'altitude des routes alentour, et la hauteur à ne pas dépasser
+        let sum = 0, weight = 0, upper = Infinity, near = Infinity; // + la distance à la route la plus proche
         for (let k = 0; k < n; k++) {
           const dx = x - PX[k], dz = z - PZ[k];
           const d = Math.max(Math.sqrt(dx * dx + dz * dz) - PH[k], 0); // 0 sur la chaussée
+          if (d < near) near = d;
           if ((k & 1) === 0) { // la moyenne : 1 / (d + 1)^4
             const q = (d + 1) * (d + 1), w = 1 / (q * q);
             sum += w * PY[k];
@@ -95,13 +98,22 @@ class Terrain {
             if (cap < upper) upper = cap;
           }
         }
-        let y = Math.min(sum / weight, upper);
+        // loin de la route, des collines s'ajoutent (rien au bord de la route, pleine hauteur à 9 cases)
+        const g = Math.min(Math.max((near - TERRAIN_HILLS_FROM) / (TERRAIN_HILLS_FULL - TERRAIN_HILLS_FROM), 0), 1);
+        const hills = TERRAIN_HILLS * (0.5 + 0.5 * this.waves(x, z)) * g * g * (3 - 2 * g);
+        let y = Math.min(sum / weight + hills, upper);
         const edge = Math.min(i, j, this.nx - 1 - i, this.nz - 1 - j) * TERRAIN_STEP; // au bord : la plaine
         const f = Math.min(edge / TERRAIN_EDGE, 1);
         y = this.low + (y - this.low) * f * f * (3 - 2 * f);
         this.h[j * this.nx + i] = y;
       }
     }
+  }
+
+  // des ondulations entre −1 et 1, régulières (pas de hasard : le même parcours donne toujours le même paysage)
+  waves(x, z) {
+    return 0.5 * Math.sin(x * 0.31 + 1.7) * Math.cos(z * 0.27 + 0.4) + 0.3 * Math.sin(x * 0.13 - z * 0.17 + 2.1)
+      + 0.2 * Math.cos(x * 0.57 + z * 0.43);
   }
 
   // la hauteur du terrain en (x, z), entre les points de la grille
