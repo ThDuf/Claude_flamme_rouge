@@ -55,7 +55,7 @@ qui rejoint avec le code.
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
   montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
   route, nombreux au départ, à l'arrivée et dans les montées ; l'Île d'Aix a son décor : la mer, des plages, une
-  forêt, un village, deux phares (une lanterne, un réflecteur rouge), des tentes, un fort, des invités de mariage
+  forêt, un village, un petit port, deux phares (une lanterne, un panneau de verre rouge), un camping, un fort, des invités de mariage
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
   au clic sur « Fatigue », ceux qui prennent une carte Fatigue en rouge avec un halo, et la météo animée. Clic gauche = déplacer, clic molette (ou droit) = tourner,

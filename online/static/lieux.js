@@ -41,7 +41,12 @@ const PLACES = {
     lighthouses: [{ at: [-5.4, 4.4], light: true }, { at: [-6.8, 2.8], light: false }],
     // des tentes de camping au pied des phares, juste avant le départ
     tents: [{ at: [-3.9, 2.4], color: "#f97316", turn: 0.4 }, { at: [-4.4, 0.6], color: "#16a34a", turn: -0.3 },
-            { at: [-2.7, 0.2], color: "#2563eb", turn: 1.2 }],
+            { at: [-2.7, 0.2], color: "#2563eb", turn: 1.2 }, { at: [-4.2, -1.3], color: "#eab308", turn: 0.9 },
+            { at: [-2.6, -1.7], color: "#dc2626", turn: -0.6 }],
+    // un petit port au sud-est du départ : une jetée en L qui abrite quelques bateaux
+    ports: [{ quay: [[10.8, -0.6], [10.8, -7.2], [13.8, -7.2]], light: "#16a34a",
+              boats: [{ at: [12.1, -4.6], turn: 0.15, hull: "#1d4ed8", sail: true }, { at: [12.9, -6.0], turn: -0.2, hull: "#f8fafc" },
+                      { at: [9.5, -5.4], turn: 0.05, hull: "#b91c1c" }] }],
     // les spectateurs sont invités à un mariage, et les mariés attendent à l'arrivée
     crowd: "mariage",
     newlyweds: true,
@@ -155,6 +160,7 @@ class Place {
     if (this.land(x, y) < 1.6 || this.beach(x, y) > 0.2 || this.inVillage(x, y, 0.6) || this.inForest(x, y)) return false;
     if ((this.def.forts || []).some((f) => Math.hypot(x - f.at[0], y - f.at[1]) < f.flat + 0.8)) return false;
     if ((this.def.tents || []).some((t) => Math.hypot(x - t.at[0], y - t.at[1]) < 1.1)) return false;
+    if ((this.def.ports || []).some((p) => Math.hypot(x - p.quay[0][0], y - p.quay[0][1]) < 1.5)) return false;
     return !(this.def.lighthouses || []).some((l) => Math.hypot(x - l.at[0], y - l.at[1]) < 1.3);
   }
 
@@ -190,10 +196,11 @@ class Place {
     if (this.coast) group.add(this.sea(T, step), this.foam());
     for (const v of this.def.villages || []) group.add(this.village(v, T));
     this.lights = [];
-    (this.def.lighthouses || []).forEach(({ at: [x, y], light }, n) => {
-      // le réflecteur regarde vers le large (là où la côte est la plus proche)
-      const e = 0.5, gx = this.land(x + e, y) - this.land(x - e, y), gy = this.land(x, y + e) - this.land(x, y - e);
-      const house = this.lighthouse(n, light, Math.atan2(-gx, gy));
+    const houses = this.def.lighthouses || [];
+    houses.forEach(({ at: [x, y], light }, n) => {
+      // le panneau rouge d'un phare sans lumière fait face à l'autre phare
+      const other = houses.find((h) => h.light) || houses[(n + 1) % houses.length];
+      const house = this.lighthouse(n, light, Math.atan2(other.at[0] - x, y - other.at[1]));
       house.position.set(x, Math.max(T.at(x, -y), SEA_LEVEL) - 0.05, -y);
       group.add(house);
       if (light) this.lights.push(house.userData.lamp);
@@ -204,6 +211,8 @@ class Place {
       tent.rotation.y = t.turn;
       group.add(tent);
     }
+    this.boats = [];
+    for (const port of this.def.ports || []) group.add(this.port(port));
     if (this.def.newlyweds) group.add(this.newlyweds(road, T));
     for (const f of this.def.forts || []) {
       const fort = this.fort();
@@ -317,7 +326,7 @@ class Place {
   }
 
   // un phare : la tour blanche en bas, rouge en haut, la galerie, puis la lanterne qui s'allume et s'éteint, ou un
-  // réflecteur rouge tourné vers le large (`facing` : son angle autour de la verticale)
+  // panneau de verre rouge (`facing` : l'angle autour de la verticale vers lequel il regarde)
   lighthouse(n, light = true, facing = 0) {
     const group = new THREE.Group();
     const add = (geo, color, y, extra = {}) => {
@@ -337,23 +346,94 @@ class Place {
     if (light) {
       group.userData.lamp = add(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 12), "#fff3b0", 2.86,
                                 { emissive: "#ffd34d", emissiveIntensity: 0.6 });
-    } else { // pas de lumière : une tourelle sombre et, devant, un grand disque rouge qui renvoie le soleil
-      add(new THREE.CylinderGeometry(0.15, 0.15, 0.32, 12), "#2b2f36", 2.86);
-      const holder = new THREE.Group();
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 24),
-                                  new THREE.MeshPhongMaterial({ color: "#e0201b", emissive: "#5a0503", specular: "#ffffff", shininess: 120 }));
-      disc.rotation.x = Math.PI / 2; // debout, face vers +z…
-      disc.position.z = 0.2;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 6, 24), new THREE.MeshLambertMaterial({ color: "#f5f5f5" }));
-      rim.position.z = 0.225;
-      const board = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.03), new THREE.MeshLambertMaterial({ color: "#f5f5f5" }));
-      board.position.z = 0.17; // un panneau blanc derrière : le disque rouge se détache sur la tour rouge
-      holder.add(board, disc, rim);
-      holder.position.y = 2.88;
-      holder.rotation.y = facing; // … puis tourné vers le large
-      group.add(holder);
+    } else { // pas de lumière : un simple panneau de verre rouge, face à l'autre phare
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 6), "#2b2f36", 2.86); // le mât qui porte le chapeau
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.38, 0.02), new THREE.MeshPhongMaterial({
+        color: "#ff2a1a", emissive: "#d0160c", specular: "#ffffff", shininess: 110,
+        transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+      pane.position.y = 2.86;
+      pane.rotation.y = facing; // sa face (+z) vers l'autre phare
+      pane.renderOrder = 3; // transparent : dessiné après la mer, sinon elle le recouvre
+      group.add(pane);
     }
     add(new THREE.ConeGeometry(0.24, 0.3, 12), "#d0312d", 3.17); // le chapeau
+    return group;
+  }
+
+  // un petit port : une jetée de pierre (bornes d'amarrage, un feu au bout) et des bateaux qui se balancent
+  port(def) {
+    const group = new THREE.Group(), stone = new THREE.MeshLambertMaterial({ color: STONE });
+    const top = SEA_LEVEL + 0.26, bottom = SEA_FLOOR, width = 0.7;
+    def.quay.forEach((a, i) => {
+      const b = def.quay[i + 1];
+      if (!b) return;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + width; // les tronçons se chevauchent aux coudes
+      const h = top - bottom;
+      const quay = new THREE.Mesh(new THREE.BoxGeometry(width, h, len), stone);
+      quay.position.set((a[0] + b[0]) / 2, bottom + h / 2, -(a[1] + b[1]) / 2);
+      quay.rotation.y = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
+      quay.receiveShadow = true;
+      quay.castShadow = true;
+      group.add(quay);
+      for (let k = 1; k < len / 0.9; k++) { // les bornes d'amarrage, d'un côté
+        const f = (k * 0.9) / len, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+        const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.1, 8), new THREE.MeshLambertMaterial({ color: "#1f2937" }));
+        const nx = (b[1] - a[1]) / len, ny = -(b[0] - a[0]) / len; // à droite de la jetée
+        bollard.position.set(x + nx * (width / 2 - 0.08), top + 0.05, -(y + ny * (width / 2 - 0.08)));
+        group.add(bollard);
+      }
+    });
+    const end = def.quay[def.quay.length - 1]; // le feu du port, au bout de la jetée
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.6, 12), new THREE.MeshLambertMaterial({ color: "#f5f5f5" }));
+    post.position.set(end[0], top + 0.3, -end[1]);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.18, 12),
+                               new THREE.MeshLambertMaterial({ color: def.light, emissive: def.light, emissiveIntensity: 0.4 }));
+    cap.position.set(end[0], top + 0.69, -end[1]);
+    for (const m of [post, cap]) { m.castShadow = true; group.add(m); }
+    for (const b of def.boats) {
+      const boat = this.boat(b);
+      boat.position.set(b.at[0], SEA_LEVEL, -b.at[1]);
+      boat.rotation.y = b.turn;
+      boat.userData.phase = this.boats.length * 1.7;
+      group.add(boat);
+      this.boats.push(boat);
+    }
+    return group;
+  }
+
+  // un bateau : la coque pointue, une cabine ou un mât avec sa voile
+  boat(def) {
+    const group = new THREE.Group();
+    const outline = new THREE.Shape();
+    outline.moveTo(-0.24, -0.6);
+    outline.lineTo(0.24, -0.6);
+    outline.lineTo(0.26, 0.2);
+    outline.lineTo(0, 0.65);
+    outline.lineTo(-0.26, 0.2);
+    outline.closePath();
+    const hullGeo = new THREE.ExtrudeGeometry(outline, { depth: 0.22, bevelEnabled: false });
+    hullGeo.rotateX(Math.PI / 2); // la forme à plat, la proue vers +z, l'épaisseur vers le bas
+    hullGeo.translate(0, 0.14, 0);
+    const hull = new THREE.Mesh(hullGeo, new THREE.MeshLambertMaterial({ color: def.hull }));
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.95), new THREE.MeshLambertMaterial({ color: "#a16207" }));
+    deck.position.set(0, 0.145, -0.1);
+    group.add(hull, deck);
+    if (def.sail) {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 1.1, 6), new THREE.MeshLambertMaterial({ color: "#e5e7eb" }));
+      mast.position.set(0, 0.7, 0);
+      const sail = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0.2, 0.02), new THREE.Vector3(0, 1.2, 0.02), new THREE.Vector3(0, 0.22, 0.55)]),
+        new THREE.MeshLambertMaterial({ color: "#fafaf9", side: THREE.DoubleSide }));
+      sail.geometry.computeVertexNormals();
+      group.add(mast, sail);
+    } else {
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.32), new THREE.MeshLambertMaterial({ color: "#f5f5f4" }));
+      cabin.position.set(0, 0.26, -0.18);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.36), new THREE.MeshLambertMaterial({ color: "#374151" }));
+      roof.position.set(0, 0.385, -0.18);
+      group.add(cabin, roof);
+    }
+    group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     return group;
   }
 
@@ -467,6 +547,12 @@ class Place {
       lamp.material.emissiveIntensity = 0.3 + 0.9 * Math.max(0, Math.sin(t * 1.6 + n * 2.1)) ** 4;
     });
     if (this.foamMat) this.foamMat.opacity = 0.4 + 0.25 * Math.sin(t * 1.1);
+    (this.boats || []).forEach((boat) => { // la houle
+      const p = boat.userData.phase;
+      boat.position.y = SEA_LEVEL - 0.02 + 0.025 * Math.sin(t * 1.3 + p);
+      boat.rotation.z = 0.05 * Math.sin(t * 1.1 + p);
+      boat.rotation.x = 0.03 * Math.sin(t * 0.9 + p * 0.7);
+    });
     (this.couple || []).forEach((person, n) => { person.rotation.z = 0.05 * Math.sin(t * 2.2 + n * 1.5); }); // ils se balancent
   }
 }
