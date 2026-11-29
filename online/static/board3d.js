@@ -20,10 +20,11 @@ const WALL_SHADE = 0.55; // les côtés de la route, plus sombres que le dessus
 const ROAD_BORDER = 0.22; // la bordure fine sous la chaussée (plus profonde seulement si le terrain est plus bas)
 const TERRAIN_DROP = 0.12; // le terrain passe juste sous la chaussée (la bordure le cache)
 const TERRAIN_STEP = 0.6; // un point de terrain tous les 0,6 case
-const TERRAIN_MARGIN = 20; // le terrain déborde de 20 cases autour du parcours (au-delà : la plaine)
+const TERRAIN_MARGIN = 28; // le terrain déborde de 28 cases autour du parcours (au-delà : la plaine)
 const TERRAIN_EDGE = 8; // sur ses 8 dernières cases, il redescend en douceur au niveau de la plaine
-const TERRAIN_HILLS = 1.3; // hauteur des collines, loin de la route
-const TERRAIN_HILLS_FROM = 2, TERRAIN_HILLS_FULL = 9; // elles naissent à 2 cases de la route, pleines à 9
+const TERRAIN_HILLS = 3; // hauteur des collines, loin de la route (en cases ; une case de dénivelé vaut 0,32)
+const TERRAIN_MOUNTAINS = 2.2; // les montagnes : 2,2 fois l'écart entre le point le plus bas et le plus haut de la course
+const TERRAIN_HILLS_FROM = 2, TERRAIN_HILLS_FULL = 12; // le relief naît à 2 cases de la route, plein à 12
 const TERRAIN_RISE = 1.9; // il ne monte jamais au-dessus d'une route voisine plus basse (pente maximale vers elle)
 const GRASS_TILE = 2; // la texture de pelouse se répète toutes les 2 cases
 const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
@@ -79,6 +80,8 @@ class Terrain {
     const n = pts.length, PX = new Float64Array(n), PZ = new Float64Array(n), PY = new Float64Array(n), PH = new Float64Array(n);
     pts.forEach(([x, z, y, half], k) => { PX[k] = x; PZ[k] = z; PY[k] = y - TERRAIN_DROP; PH[k] = half; });
     const top = Math.max(...pts.map((q) => q[2]));
+    // des montagnes d'autant plus hautes que la course a de dénivelé (rien pour une course toute plate)
+    const mountains = TERRAIN_MOUNTAINS * (top - Math.min(...pts.map((q) => q[2])));
     const reach = (top - this.low) / TERRAIN_RISE + 1; // au-delà, une route ne peut plus limiter la hauteur
     for (let j = 0; j < this.nz; j++) {
       for (let i = 0; i < this.nx; i++) {
@@ -100,7 +103,7 @@ class Terrain {
         }
         // loin de la route, des collines s'ajoutent (rien au bord de la route, pleine hauteur à 9 cases)
         const g = Math.min(Math.max((near - TERRAIN_HILLS_FROM) / (TERRAIN_HILLS_FULL - TERRAIN_HILLS_FROM), 0), 1);
-        const hills = TERRAIN_HILLS * (0.5 + 0.5 * this.waves(x, z)) * g * g * (3 - 2 * g);
+        const hills = (TERRAIN_HILLS * (0.5 + 0.5 * this.waves(x, z)) + mountains * this.peaks(x, z)) * g * g * (3 - 2 * g);
         let y = Math.min(sum / weight + hills, upper);
         const edge = Math.min(i, j, this.nx - 1 - i, this.nz - 1 - j) * TERRAIN_STEP; // au bord : la plaine
         const f = Math.min(edge / TERRAIN_EDGE, 1);
@@ -114,6 +117,13 @@ class Terrain {
   waves(x, z) {
     return 0.5 * Math.sin(x * 0.31 + 1.7) * Math.cos(z * 0.27 + 0.4) + 0.3 * Math.sin(x * 0.13 - z * 0.17 + 2.1)
       + 0.2 * Math.cos(x * 0.57 + z * 0.43);
+  }
+
+  // des sommets entre 0 et 1, plus larges et plus pointus que les collines (une crête de temps en temps)
+  peaks(x, z) {
+    const w = 0.6 * Math.sin(x * 0.09 + 0.3) * Math.cos(z * 0.11 + 1.1) + 0.4 * Math.sin(x * 0.06 - z * 0.05 + 2.0);
+    const v = Math.max(0, 0.5 + 0.5 * w);
+    return v * v * v; // pointu : la plupart du temps bas, de temps en temps une grande montagne
   }
 
   // la hauteur du terrain en (x, z), entre les points de la grille
