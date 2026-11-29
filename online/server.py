@@ -78,7 +78,7 @@ class Api:
                     "extensions": [{"key": k, "label": v[0], "description": v[1]} for k, v in EXTENSIONS.items()],
                     "seat_kinds": SEAT_KINDS, "colors": FX_COLORS}
         if method == "POST" and path == "/api/create":
-            room, player = self.lobby.create(body.get("name"))
+            room, player = self.lobby.create(body.get("name"), body.get("secret"))
             return {"code": room.code, "token": player.token}
         room = self.lobby.room(body.get("code") or query.get("code"))
         with room.lock:

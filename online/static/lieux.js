@@ -49,6 +49,12 @@ const PLACES = {
     ports: [{ quay: [[10.8, -0.6], [10.8, -7.2], [13.8, -7.2]], light: "#16a34a",
               boats: [{ at: [12.1, -4.6], turn: 0.15, hull: "#1d4ed8", sail: true }, { at: [12.9, -6.0], turn: -0.2, hull: "#f8fafc" },
                       { at: [9.5, -5.4], turn: 0.05, hull: "#b91c1c" }] }],
+    // un coucher de soleil sur la mer, à l'ouest : ciel violet → rose → orange, lumière dorée rasante, ombres longues
+    ambiance: {
+      sky: [[0, "#2a1d4f"], [0.35, "#7a3b74"], [0.6, "#d4646a"], [0.8, "#f39a5a"], [1, "#ffd08a"]],
+      fog: "#e49166", sun: "#ffa95e", sunIntensity: 3.4, sunDir: [-1.5, 0.55, -0.25], sunDisc: "#ffb347",
+      hemiSky: "#ffd0b0", hemiGround: "#4a3a5a", hemi: 1.6, sea: "#3f6fb0", seaShine: "#ffc07a", seaGlow: "#2a3f78",
+    },
     // les spectateurs sont invités à un mariage, et les mariés attendent à l'arrivée
     crowd: "mariage",
     newlyweds: true,
@@ -234,8 +240,10 @@ class Place {
     const g = new THREE.PlaneGeometry(w, d, 1, 1);
     g.rotateX(-Math.PI / 2);
     g.translate(T.x0 + ((T.nx - 1) * step) / 2, SEA_LEVEL, T.z0 + ((T.nz - 1) * step) / 2);
+    const mood = this.def.ambiance; // au coucher du soleil, la mer est plus sombre et ses reflets dorés
     const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({
-      color: SEA, specular: "#d8ecff", shininess: 90, transparent: true, opacity: 0.84, depthWrite: false }));
+      color: mood ? mood.sea : SEA, specular: mood ? mood.seaShine : "#d8ecff", shininess: 90, transparent: true,
+      emissive: mood ? mood.seaGlow : "#000000", opacity: mood ? 0.9 : 0.84, depthWrite: false }));
     m.receiveShadow = true;
     m.renderOrder = 1; // après le fond, pour la transparence
     // le fond du large, au-delà du terrain (sinon on verrait le ciel à travers l'eau)

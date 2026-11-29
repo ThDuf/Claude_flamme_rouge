@@ -464,3 +464,34 @@ def test_the_race_profile_only_writes_the_group_names():
     from flamme_rouge.boardview import profile_primitives  # ailleurs (salon), le profil garde ses écritures
     full = profile_primitives(api.lobby.room(code).game.track, 1000, 100)
     assert any(s[0] == "text" and s[3].startswith("Profil") for s in full)
+
+
+def test_a_hidden_course_opens_only_with_its_secret_link(monkeypatch):
+    import hashlib
+
+    from online import rooms
+
+    # un mot de test (le vrai mot n'est jamais dans le dépôt, seulement son empreinte)
+    monkeypatch.setitem(rooms.HIDDEN_SECRETS, hashlib.sha256(b"mot-de-test").hexdigest(), "Ile d'Aix")
+    api = Api()
+    info = call(api, "/api/info", "GET")
+    assert all(not p["key"].startswith("secret:") for p in info["parcours"])  # absent de la liste
+    assert not any(h.endswith(".json") for h in rooms.HIDDEN_SECRETS.values())
+
+    plain = call(api, "/api/create", name="Alice", secret="mauvais mot")  # mot inconnu : une partie ordinaire
+    lobby = call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]
+    assert lobby["hidden_parcours"] == [] and not lobby["parcours"].startswith("secret:")
+    with pytest.raises(OnlineError):  # sans le lien, impossible de le choisir, même en connaissant sa clé
+        call(api, "/api/settings", code=plain["code"], token=plain["token"], parcours="secret:Ile d'Aix")
+
+    host = call(api, "/api/create", name="Alice", secret=" mot-de-test ")
+    state = call(api, "/api/state", "GET", code=host["code"], token=host["token"], scene="-")
+    lobby = state["lobby"]
+    assert lobby["parcours"] == "secret:Ile d'Aix" and lobby["parcours_label"] == "Ile d'Aix"
+    assert [p["key"] for p in lobby["hidden_parcours"]] == ["secret:Ile d'Aix"]
+    assert lobby["scene"]["name"] == "Ile d'Aix"  # la vue 3D reconnaît son décor
+    guest = call(api, "/api/join", code=host["code"], name="Bob")  # les invités le voient, sans le lien
+    assert call(api, "/api/state", "GET", code=host["code"], token=guest["token"])["lobby"]["parcours"] == "secret:Ile d'Aix"
+    call(api, "/api/start", code=host["code"], token=host["token"])
+    race = call(api, "/api/state", "GET", code=host["code"], token=host["token"], scene="-")["race"]
+    assert race["scene"]["name"] == "Ile d'Aix" and race["scene"]["n"] == 101

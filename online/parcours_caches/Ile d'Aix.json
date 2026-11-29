@@ -1,0 +1,143 @@
+{
+  "version": 2,
+  "tiles": [
+    {
+      "kind": "start",
+      "direction": null,
+      "cells": "sssssf",
+      "letter": "a"
+    },
+    {
+      "kind": "sharp",
+      "direction": "L",
+      "cells": "ff",
+      "letter": "e"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "c"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "l"
+    },
+    {
+      "kind": "soft",
+      "direction": "R",
+      "cells": "ff",
+      "letter": "k"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "d"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "d"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "uuuuuu",
+      "letter": "N"
+    },
+    {
+      "kind": "soft",
+      "direction": "R",
+      "cells": "uu",
+      "letter": "Q"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "pppppf",
+      "letter": "8"
+    },
+    {
+      "kind": "sharp",
+      "direction": "L",
+      "cells": "ff",
+      "letter": "g"
+    },
+    {
+      "kind": "soft",
+      "direction": "L",
+      "cells": "ff",
+      "letter": "t"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "m"
+    },
+    {
+      "kind": "soft",
+      "direction": "L",
+      "cells": "uu",
+      "letter": "R"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffpppp",
+      "letter": "5"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ddddff",
+      "letter": "B"
+    },
+    {
+      "kind": "soft",
+      "direction": "L",
+      "cells": "ff",
+      "letter": "t"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "9"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "dddfff",
+      "letter": "F"
+    },
+    {
+      "kind": "soft",
+      "direction": "L",
+      "cells": "ff",
+      "letter": "t"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ddddff",
+      "letter": "B"
+    },
+    {
+      "kind": "straight",
+      "direction": null,
+      "cells": "ffffff",
+      "letter": "m"
+    },
+    {
+      "kind": "finish",
+      "direction": null,
+      "cells": "feeeee",
+      "letter": "u"
+    }
+  ]
+}

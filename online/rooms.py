@@ -13,7 +13,9 @@ Chaque changement augmente `version` : un navigateur qui a déjà la version cou
 """
 from __future__ import annotations
 
+import hashlib
 import math
+import os
 import secrets
 import threading
 import time
@@ -26,7 +28,7 @@ from flamme_rouge.boardview import (
     podium_primitives, profile_geometry,
     profile_primitives, road_geometry, track_preview_primitives,
 )
-from flamme_rouge.catalog import GROUP_MINE, GROUP_PELOTON, Choice, build_choices
+from flamme_rouge.catalog import GROUP_MINE, GROUP_PELOTON, Choice, build_choices, choice_from_file
 from flamme_rouge.decks import deck_summary  # noqa: F401 (aussi importé depuis ce module)
 from flamme_rouge.iso import best_angle, projection
 from flamme_rouge.scene import build_scene
@@ -90,6 +92,26 @@ class Player:
         return team is not None and (team == self.team or team in self.extra)
 
 
+# Les parcours cachés : absents de la liste, ils ne s'ouvrent qu'avec un lien secret (…/?secret=MOT), qui crée une
+# partie où le parcours est déjà choisi (et que seul ce salon voit). Le dépôt ne garde que l'empreinte SHA-256 du
+# mot, jamais le mot lui-même : empreinte -> nom du fichier (sans .json) dans online/parcours_caches.
+HIDDEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parcours_caches")
+HIDDEN_SECRETS = {
+    "df4822298d79589a7cbb0114958d0c5a4ba24f4cd61fdd23586b8a965ee8444c": "Ile d'Aix",
+}
+GROUP_HIDDEN = "Parcours secret"
+
+
+def hidden_choice(secret) -> Optional[Choice]:
+    """Le parcours caché que ce mot secret ouvre, ou None (mot vide ou inconnu : rien ne le signale)."""
+    word = str(secret or "").strip()
+    name = HIDDEN_SECRETS.get(hashlib.sha256(word.encode("utf-8")).hexdigest()) if word else None
+    if name is None:
+        return None
+    c = choice_from_file(os.path.join(HIDDEN_DIR, name + ".json"))
+    return Choice(f"secret:{name}", c.label, GROUP_HIDDEN, c.track, c.tiles) if c.playable else None
+
+
 def online_choices(parcours_dir: Optional[str] = None) -> list[Choice]:
     """Les parcours jouables, avec une clé sans chemin de fichier (on ne montre pas les dossiers du PC hôte)."""
     out = []
@@ -139,6 +161,7 @@ def clean_name(name) -> str:
 class Room:
     code: str
     choices: list[Choice]
+    hidden: list[Choice] = field(default_factory=list)  # parcours cachés ouverts par un lien secret (ce salon seul)
     players: dict[str, Player] = field(default_factory=dict)
     host: Optional[str] = None  # jeton de l'hôte
     parcours: str = ""
@@ -166,6 +189,8 @@ class Room:
 
     def __post_init__(self) -> None:
         keys = [c.key for c in self.choices]
+        if not self.parcours and self.hidden:
+            self.parcours = self.hidden[0].key  # le lien secret choisit son parcours
         if not self.parcours:
             self.parcours = "officiel:Avenue Corso Paseo" if "officiel:Avenue Corso Paseo" in keys else keys[0]
 
@@ -178,7 +203,7 @@ class Room:
 
     def choice(self, key: Optional[str] = None) -> Choice:
         key = key or self.parcours
-        for c in self.choices:
+        for c in self.hidden + self.choices:
             if c.key == key:
                 return c
         raise OnlineError("Parcours inconnu.")
@@ -506,6 +531,9 @@ class Room:
             "min_stages": MIN_TOUR_STAGES,
             "max_stages": MAX_TOUR_STAGES,
             "scene_id": f"salon:{choice.key}",  # l'aperçu 3D du parcours choisi
+            # les parcours cachés de ce salon, à ajouter à sa liste (les autres salons ne les voient pas)
+            "hidden_parcours": [{"key": c.key, "label": c.label, "group": c.group, "details": c.details}
+                                for c in self.hidden],
         }
 
     def _race_state(self, player: Player, camera: str, view: Optional[tuple] = None, iso=None) -> dict:
@@ -729,7 +757,8 @@ class Lobby:
             else:
                 self._choices[:] = fresh
 
-    def create(self, name) -> tuple[Room, Player]:
+    def create(self, name, secret=None) -> tuple[Room, Player]:
+        """`secret` : le mot d'un lien secret ; s'il ouvre un parcours caché, la partie le choisit d'emblée."""
         clean_name(name)
         with self.lock:
             self._forget_idle()
@@ -738,7 +767,8 @@ class Lobby:
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
             while code in self.rooms:
                 code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
-            room = Room(code, self.choices())
+            hidden = hidden_choice(secret)
+            room = Room(code, self.choices(), hidden=[hidden] if hidden else [])
             self.rooms[code] = room
         with room.lock:
             player = room.join(name)

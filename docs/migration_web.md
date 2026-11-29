@@ -134,7 +134,8 @@ Decor) : roche au-dessus de 3,4 et sur les pentes raides, neige au-dessus de 5,4
 route), sapins loin des routes et hors de la roche, spectateurs au bord de la route (3 par case et par côté au
 départ et à l'arrivée, 1,3 en montée, 0,15 ailleurs) qui sautillent sur la ligne et dans les montées ; certains
 parcours ont un décor à eux (online/static/lieux.js, choisi par le nom du parcours que la scène transporte) : l'Île
-d'Aix est une île (mer, écume, plages), avec une forêt, un village, un petit port (jetée, feu, bateaux sur la
+d'Aix est une île (mer, écume, plages ; un coucher de soleil : ciel en dégradé, soleil bas à l'ouest, brume
+orangée, mer aux reflets dorés — `ambiance` dans lieux.js, appliquée par `light()` dans board3d.js), avec une forêt, un village, un petit port (jetée, feu, bateaux sur la
 houle), deux phares (l'un éclairé, avec deux faisceaux qui tournent ; l'autre avec un panneau de verre rouge tourné vers
 le premier : au-delà du panneau, le faisceau qui le traverse devient rouge), cinq tentes de camping, un fort sur une colline, des spectateurs en invités de mariage (costumes,
 robes, chapeaux, tournés vers la route) et les mariés à l'arrivée ; jamais

@@ -389,6 +389,36 @@ function grassTexture() {
   return grass;
 }
 
+// un ciel en dégradé vertical (haut de l'écran → horizon) : `stops` = [[position de 0 à 1, couleur], …]
+function skyTexture(stops) {
+  const c = document.createElement("canvas");
+  c.width = 4;
+  c.height = 256;
+  const ctx = c.getContext("2d"), g = ctx.createLinearGradient(0, 0, 0, 256);
+  for (const [at, color] of stops) g.addColorStop(at, color);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// un disque lumineux au halo doux (le soleil couchant)
+function glowTexture(color) {
+  const size = 128, c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d"), g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "#fffbe8");
+  g.addColorStop(0.16, color);
+  g.addColorStop(0.24, color + "aa");
+  g.addColorStop(1, color + "00");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ------------------------------------------------------------------ la route
 
 class Road {
@@ -1233,13 +1263,14 @@ export function createBoard3D(container, colors) {
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
   renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a4a35, 1.6));
+  const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x2a4a35, 1.6);
+  scene.add(hemi);
   const sunLight = new THREE.DirectionalLight(0xffffff, 1.8);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   scene.add(sunLight, sunLight.target);
 
-  let road = null, roadGroup = null, ground = null, weather = null, weatherKey = "", sceneId = null;
+  let road = null, roadGroup = null, ground = null, weather = null, weatherKey = "", sceneId = null, sunDisc = null;
   const riders = new Map();
   let move = null; // changement de cadrage en cours : {from, to, start}
   let follow = ""; // "" (tout le parcours), "peloton" ou "tete"
@@ -1294,14 +1325,36 @@ export function createBoard3D(container, colors) {
     ground.visible = !(road.place && road.place.coast); // une île : la mer à la place de la plaine
     scene.add(ground);
     const reach = Math.max(size.x, size.z) / 2 + 4;
-    sunLight.position.set(center.x - reach * 0.6, reach * 1.6, center.z + reach * 0.8);
-    sunLight.target.position.copy(center);
-    Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far: reach * 5 });
-    sunLight.shadow.camera.updateProjectionMatrix();
-    scene.fog = new THREE.Fog(SKY, reach * 4, reach * 9);
+    light(road.place && road.place.def.ambiance, center, reach);
     lastFollowKey = "";
     handled = false;
     frameView(follow, [], true);
+  }
+
+  // la lumière du jour, ou l'ambiance d'un lieu (lieux.js : un coucher de soleil…) : ciel, soleil, brume
+  function light(mood, center, reach) {
+    const dir = mood ? mood.sunDir : [-0.6, 1.6, 0.8]; // d'où vient le soleil (en portées du parcours)
+    sunLight.position.set(center.x + dir[0] * reach, dir[1] * reach, center.z + dir[2] * reach);
+    sunLight.target.position.copy(center);
+    sunLight.color.set(mood ? mood.sun : 0xffffff);
+    sunLight.intensity = mood ? mood.sunIntensity : 1.8;
+    const far = Math.hypot(...dir) * reach * 2.5;
+    Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far });
+    sunLight.shadow.camera.updateProjectionMatrix();
+    hemi.color.set(mood ? mood.hemiSky : 0xdfe9ff);
+    hemi.groundColor.set(mood ? mood.hemiGround : 0x2a4a35);
+    hemi.intensity = mood ? mood.hemi : 1.6;
+    if (scene.background && scene.background.isTexture) scene.background.dispose();
+    scene.background = mood ? skyTexture(mood.sky) : new THREE.Color(SKY);
+    scene.fog = new THREE.Fog(mood ? mood.fog : SKY, reach * 4, reach * 9);
+    if (sunDisc) { scene.remove(sunDisc); sunDisc.material.map.dispose(); sunDisc.material.dispose(); sunDisc = null; }
+    if (mood) { // le disque du soleil, très loin dans sa direction (hors de la brume)
+      const d = new THREE.Vector3(...dir).normalize();
+      sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(mood.sunDisc), fog: false, depthWrite: false }));
+      sunDisc.position.set(center.x + d.x * 300, d.y * 300, center.z + d.z * 300);
+      sunDisc.scale.setScalar(70);
+      scene.add(sunDisc);
+    }
   }
 
   function addTag(text, s, lane, cls, height = 0.05) {

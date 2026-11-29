@@ -102,7 +102,8 @@ async function onCreate() {
   const name = $("name").value.trim();
   store("fr-name", name);
   try {
-    const r = await api("/api/create", { name });
+    const secret = new URLSearchParams(location.search).get("secret"); // un lien secret ouvre un parcours caché
+    const r = await api("/api/create", secret ? { name, secret } : { name });
     enter(r.code, r.token);
   } catch (e) { showError("home-error", e); }
 }
@@ -243,6 +244,7 @@ function renderLobby(state) {
     (lobby.breakaway_available && lobby.breakaway ? " · variante Échappée" : "") +
     " — l'hôte règle la partie.";
   if (host) {
+    addHiddenParcours(lobby.hidden_parcours || []);
     if (document.activeElement !== $("parcours")) $("parcours").value = lobby.parcours;
     if (document.activeElement !== $("teams")) $("teams").value = String(lobby.teams);
     for (const box of $("extensions").querySelectorAll("input")) box.checked = lobby.extensions.includes(box.value);
@@ -295,6 +297,20 @@ function renderTourSettings(lobby, host) {
   rest.value = String(lobby.rest_after || 0);
   $("tour-count").textContent = `${keys.length} étape${keys.length > 1 ? "s" : ""}` +
     (enough ? "" : ` · encore ${lobby.min_stages - keys.length} au moins`);
+}
+
+// les parcours cachés que ce salon a ouverts (lien secret) : ajoutés en tête de la liste, une seule fois
+function addHiddenParcours(list) {
+  const select = $("parcours");
+  for (const p of list) {
+    if ([...select.options].some((o) => o.value === p.key)) continue;
+    let group = [...select.querySelectorAll("optgroup")].find((g) => g.label === p.group);
+    if (!group) {
+      group = el("optgroup", { label: p.group });
+      select.prepend(group);
+    }
+    group.append(el("option", { value: p.key }, p.label));
+  }
 }
 
 function buildSettings() {

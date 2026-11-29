@@ -55,7 +55,7 @@ qui rejoint avec le code.
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
   montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
   route, nombreux au départ, à l'arrivée et dans les montées ; l'Île d'Aix a son décor : la mer, des plages, une
-  forêt, un village, un petit port, deux phares (le faisceau tournant de l'un devient rouge derrière le panneau de verre de l'autre), un camping, un fort, des invités de mariage
+  forêt, un village, un petit port, un coucher de soleil sur la mer, deux phares (le faisceau tournant de l'un devient rouge derrière le panneau de verre de l'autre), un camping, un fort, des invités de mariage
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
   au clic sur « Fatigue », ceux qui prennent une carte Fatigue en rouge avec un halo, et la météo animée. Clic gauche = déplacer, clic molette (ou droit) = tourner,
@@ -71,6 +71,18 @@ qui rejoint avec le code.
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - Recharger la page ramène dans la partie (le navigateur garde ta place). À l'arrivée, l'hôte peut revenir au
   salon pour une revanche.
+
+## Parcours cachés
+
+Certains parcours ne sont pas dans la liste : ils s'ouvrent avec un lien secret, `https://…/?secret=MOT`. Ce
+lien crée une partie où le parcours est déjà choisi (groupe « Parcours secret ») ; les invités la rejoignent
+avec son code, comme d'habitude, sans avoir besoin du lien. Les autres parties ne le voient pas et ne peuvent pas
+le choisir. Après la création, l'adresse ne montre plus que le code de la partie.
+
+Le fichier du parcours est dans `online/parcours_caches/` ; `HIDDEN_SECRETS` (`online/rooms.py`) associe
+l'empreinte SHA-256 du mot au nom du fichier. Le mot lui-même n'est jamais dans le dépôt. Pour changer de mot :
+`python -c "import hashlib; print(hashlib.sha256('NOUVEAU-MOT'.encode()).hexdigest())"`, puis remplacer
+l'empreinte. Le fichier du parcours, lui, reste lisible par qui consulte le dépôt.
 
 ## Sécurité
 
