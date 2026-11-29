@@ -41,7 +41,7 @@ FX_COLORS = {
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
-                "/draw.js": "draw.js", "/board3d.js": "board3d.js", "/editeur": "editor.html", "/editor.js": "editor.js"}
+                "/draw.js": "draw.js", "/board3d.js": "board3d.js", "/lieux.js": "lieux.js", "/editeur": "editor.html", "/editor.js": "editor.js"}
 # Three.js (vue 3D), copié tel quel depuis le paquet npm « three » : le numéro de version est dans le chemin, donc
 # le navigateur peut le garder en cache (un changement de version change l'adresse)
 THREE_DIR = "vendor/three-0.170.0"

@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { placeFor } from "./lieux.js";
 
 const SKY = 0x16233a;
 const ROAD_EDGE = "#e2e8f0", LANE_LINE = "#64748b", SQUARE_LINE = "#2a3444";
@@ -124,6 +125,8 @@ class Terrain {
         this.near[j * this.nx + i] = near;
       }
     }
+    this.place = road.place;
+    if (this.place) this.place.shape(this, TERRAIN_STEP); // un parcours au décor à lui (lieux.js) : la mer, une colline…
   }
 
   // des ondulations entre −1 et 1, régulières (pas de hasard : le même parcours donne toujours le même paysage)
@@ -180,6 +183,7 @@ class Terrain {
       const stone = Math.max(ramp(y, ROCK_FROM - 0.4, ROCK_FROM + 0.4), ramp(this.slopeAt(x, z), ROCK_STEEP - 0.3, ROCK_STEEP + 0.3));
       c.lerp(rock, stone * away);
       c.lerp(snow, ramp(y, SNOW_FROM - 0.3, SNOW_FROM + 0.3) * away);
+      if (this.place) this.place.tint(x, z, c); // le sable, les rochers de la côte, le fond de la mer
       colors.set([c.r, c.g, c.b], v * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -202,11 +206,13 @@ class Decor {
   constructor(road) {
     this.group = new THREE.Group();
     const T = road.terrain;
+    this.place = road.place;
     this.trees(T);
     this.crowd(road, T);
   }
 
   trees(T) {
+    const place = this.place;
     const spots = [];
     const w = (T.nx - 1) * TERRAIN_STEP, d = (T.nz - 1) * TERRAIN_STEP;
     let k = 0;
@@ -218,9 +224,13 @@ class Decor {
         if (T.nearAt(px, pz) < TREE_CLEAR) continue; // loin de toute route
         const y = T.at(px, pz);
         if (y > ROCK_FROM - 0.4 || T.slopeAt(px, pz) > ROCK_STEEP - 0.3) continue; // pas sur la roche
+        if (place && !place.allowsTree(px, pz)) continue; // ni dans la mer, ni sur la plage, ni dans le village
         spots.push([px, y, pz, 0.8 + rnd(k * 5.3) * 1.0, rnd(k * 7.7)]);
       }
     }
+    const forest = place ? place.forestSpots(T) : []; // les forêts d'un lieu : des feuillus parmi les sapins
+    spots.push(...forest.filter((f) => !f[5]));
+    this.broadleaves(forest.filter((f) => f[5]));
     if (!spots.length) return;
     const trunkGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.4, 6);
     trunkGeo.translate(0, 0.2, 0);
@@ -241,6 +251,29 @@ class Decor {
     for (const mesh of [trunks, crowns]) { mesh.castShadow = true; mesh.receiveShadow = true; this.group.add(mesh); }
   }
 
+  // des feuillus : un tronc et une couronne ronde (les forêts des lieux, voir lieux.js)
+  broadleaves(spots) {
+    if (!spots.length) return;
+    const trunkGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.55, 6);
+    trunkGeo.translate(0, 0.27, 0);
+    const crownGeo = new THREE.IcosahedronGeometry(0.42, 1);
+    crownGeo.scale(1, 0.85, 1);
+    crownGeo.translate(0, 0.78, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: "#5d4127" }), spots.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), spots.length);
+    const m = new THREE.Object3D(), c = new THREE.Color();
+    spots.forEach(([x, y, z, size, tint], i) => {
+      m.position.set(x, y - 0.02, z);
+      m.scale.set(size * (0.9 + tint * 0.3), size, size * (1.1 - tint * 0.3));
+      m.rotation.y = tint * 6;
+      m.updateMatrix();
+      trunks.setMatrixAt(i, m.matrix);
+      crowns.setMatrixAt(i, m.matrix);
+      crowns.setColorAt(i, c.set("#2f6d2f").lerp(new THREE.Color("#5a9238"), tint));
+    });
+    for (const mesh of [trunks, crowns]) { mesh.castShadow = true; mesh.receiveShadow = true; this.group.add(mesh); }
+  }
+
   crowd(road, T) {
     const n = road.data.n, start = road.data.start, people = [];
     for (let s = 0; s < Math.min(n + 3, road.squares.length); s++) {
@@ -256,6 +289,7 @@ class Decor {
           const lane = side > 0 ? lanes - 0.5 + off / 0.7 : -0.5 - off / 0.7;
           const at = road.point(s + (rnd(seed * 1.7) - 0.5) * 0.9, lane);
           if (T.nearAt(at.x, at.z) < 0.25) continue; // jamais sur une autre route
+          if (this.place && !this.place.dry(at.x, at.z)) continue; // ni dans l'eau
           people.push({ x: at.x, y: T.at(at.x, at.z), z: at.z, cheer: line || climb, phase: rnd(seed * 2.3) * 6,
                         shirt: SHIRTS[Math.floor(rnd(seed * 4.1) * SHIRTS.length)],
                         skin: SKINS[Math.floor(rnd(seed * 5.9) * SKINS.length)] });
@@ -279,6 +313,7 @@ class Decor {
 
   // les spectateurs de la ligne et des montées sautillent
   update(t) {
+    if (this.place) this.place.update(t); // les phares, l'écume
     if (!this.people) return;
     const m = new THREE.Object3D();
     this.people.forEach((p, i) => {
@@ -400,10 +435,12 @@ class Road {
   build() {
     const group = new THREE.Group();
     const top = [], topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
+    this.place = placeFor(this.data.name); // un parcours au décor à lui (lieux.js), sinon null
     this.terrain = new Terrain(this);
     group.add(this.terrain.mesh());
     this.decor = new Decor(this);
     group.add(this.decor.group);
+    if (this.place) group.add(this.place.build(this, this.terrain, TERRAIN_STEP));
     const cliff = new THREE.Color(CLIFF);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;
@@ -1232,6 +1269,7 @@ export function createBoard3D(container, colors) {
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(center.x, road.terrain.low - 0.01, center.z);
     ground.receiveShadow = true;
+    ground.visible = !(road.place && road.place.coast); // une île : la mer à la place de la plaine
     scene.add(ground);
     const reach = Math.max(size.x, size.z) / 2 + 4;
     sunLight.position.set(center.x - reach * 0.6, reach * 1.6, center.z + reach * 0.8);

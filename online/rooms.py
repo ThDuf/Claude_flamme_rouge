@@ -337,6 +337,10 @@ class Room:
                              extensions=frozenset(self.extensions), team_types=team_types))
         self.bump()
 
+    def _scene_name(self) -> str:
+        """Le nom du parcours en cours (l'étape du Tour) : certains ont un décor à eux dans la vue 3D."""
+        return self.tour.current.name if self.tour is not None else self.choice().label
+
     def _begin(self, game: Game) -> None:
         """Une course (ou une étape du Tour) commence."""
         self.game, self.stage_result, self.last_anim, self.last_fatigue = game, None, None, None
@@ -461,7 +465,7 @@ class Room:
             base["lobby"] = self._lobby_state()
             if scene is not None and scene != base["lobby"]["scene_id"]:
                 if "scene" not in self._cache:
-                    self._cache["scene"] = build_scene(self.choice().track)
+                    self._cache["scene"] = build_scene(self.choice().track, self.choice().label)
                 base["lobby"]["scene"] = self._cache["scene"]
         elif self.stage_result is not None:
             base["tour_results"] = self._tour_results_state()
@@ -469,7 +473,7 @@ class Room:
             base["race"] = self._race_state(player, camera, view, iso)
             if scene is not None and scene != base["race"]["scene_id"]:
                 if self._scene is None:
-                    self._scene = build_scene(self.game.track)
+                    self._scene = build_scene(self.game.track, self._scene_name())
                 base["race"]["scene"] = self._scene
         return base
 

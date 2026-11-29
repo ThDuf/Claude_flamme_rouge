@@ -132,7 +132,9 @@ d'autant plus hautes que la course a de dénivelé (2,2 fois l'écart entre son 
 qui naissent à 2 cases de la route et sont pleines à 12 cases, sur 28 cases autour du parcours ; décor (class
 Decor) : roche au-dessus de 3,4 et sur les pentes raides, neige au-dessus de 5,4 (jamais à moins de 2 cases de la
 route), sapins loin des routes et hors de la roche, spectateurs au bord de la route (3 par case et par côté au
-départ et à l'arrivée, 1,3 en montée, 0,15 ailleurs) qui sautillent sur la ligne et dans les montées ; jamais
+départ et à l'arrivée, 1,3 en montée, 0,15 ailleurs) qui sautillent sur la ligne et dans les montées ; certains
+parcours ont un décor à eux (online/static/lieux.js, choisi par le nom du parcours que la scène transporte) : l'Île
+d'Aix est une île (mer, écume, plages), avec une forêt, un village, deux phares et un fort sur une colline ; jamais
 au-dessus d'une route plus basse toute proche,
 retour en douceur à la plaine au bord, 20 cases autour du parcours ; une texture de pelouse sur tout le sol), avec une
 bordure fine sous la chaussée (plus profonde, en terre, là où une route passe au-dessus d'une autre), bords, files, traits entre cases, damier

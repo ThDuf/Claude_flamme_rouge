@@ -48,7 +48,7 @@ def drawn_squares(track: Track, squares: list[SquareGeom]) -> int:
     return len(squares)
 
 
-def build_scene(track: Track, extra: int = EXTRA_SQUARES) -> dict:
+def build_scene(track: Track, name: str = "", extra: int = EXTRA_SQUARES) -> dict:
     """La route : pour chaque case, ses bords gauche et droit (de l'arrière vers l'avant, en arc dans un
     virage), son nombre de files, son terrain et sa couleur ; l'altitude de chaque bord de case.
 
@@ -73,6 +73,7 @@ def build_scene(track: Track, extra: int = EXTRA_SQUARES) -> dict:
             "fill": fill,
         })
     return {
+        "name": name,  # le nom du parcours : certains ont un décor à eux (online/static/lieux.js)
         "squares": rows,
         "z": edge_altitudes(track, len(squares)),
         "n": n,  # la ligne d'arrivée est le bord arrière de la case n

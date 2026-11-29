@@ -301,6 +301,7 @@ def test_the_3d_scene_is_sent_once_per_race():
     first = race(scene="-")  # vue 3D, rien en main : la route part avec l'état
     scene = first["scene"]
     assert len(scene["squares"]) == len(scene["z"]) - 1 and scene["n"] > 0
+    assert scene["name"] == "Avenue Corso Paseo"  # le nom du parcours : certains ont leur décor (lieux.js)
     assert any(len(str(p[0]).split(".")[-1]) == 3 for sq in scene["squares"] for p in sq["left"])  # au millième
     assert "scene" not in race(scene=str(first["scene_id"]))  # déjà reçue : seulement les coureurs
     assert all("crashed" in r for r in first["riders"])
