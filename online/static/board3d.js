@@ -16,14 +16,13 @@ const ROAD_EDGE = "#e2e8f0", LANE_LINE = "#64748b", SQUARE_LINE = "#2a3444";
 const CURRENT_RING = "#fde047", CRASH_MARK = "#ff4d4f";
 const WHEEL = "#1e293b", FRAME = "#cbd5e1", SKIN = "#f1c27d";
 const WALL_SHADE = 0.55; // les côtés de la route, plus sombres que le dessus
-// le terrain en talus (voir class Terrain)
+// le terrain (voir class Terrain)
 const ROAD_BORDER = 0.22; // la bordure fine sous la chaussée (plus profonde seulement si le terrain est plus bas)
 const TERRAIN_DROP = 0.12; // le terrain passe juste sous la chaussée (la bordure le cache)
-const TERRAIN_STEP = 0.5; // un point de terrain tous les 0,5 case
-const TERRAIN_MARGIN = 8; // le terrain déborde de 8 cases autour du parcours (au-delà : la plaine)
-const TERRAIN_TALUS = 0.7; // pente du talus : il descend de 0,7 par case en s'éloignant de la route
-const TERRAIN_RISE = 1.9; // et ne monte jamais au-dessus d'une route voisine plus basse (pente maximale vers elle)
-const TERRAIN_FILL = 3; // un creux de moins de 2 × 3 cases entre deux routes hautes est comblé (pas de cuvette)
+const TERRAIN_STEP = 0.6; // un point de terrain tous les 0,6 case
+const TERRAIN_MARGIN = 20; // le terrain déborde de 20 cases autour du parcours (au-delà : la plaine)
+const TERRAIN_EDGE = 8; // sur ses 8 dernières cases, il redescend en douceur au niveau de la plaine
+const TERRAIN_RISE = 1.9; // il ne monte jamais au-dessus d'une route voisine plus basse (pente maximale vers elle)
 const GRASS_TILE = 2; // la texture de pelouse se répète toutes les 2 cases
 const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
@@ -50,10 +49,11 @@ function shade(hex, f) {
 }
 
 // ------------------------------------------------------------------ le terrain
-// Un talus sous la route : la route est posée sur une levée de terre qui redescend en pente douce, de chaque côté,
-// jusqu'à une plaine plate. La hauteur d'un point est la plus haute des pentes descendant des routes voisines (ou la
-// plaine), mais jamais au-dessus d'une route plus basse toute proche (épingles, lacets : la route reste visible).
-// Sous la chaussée, le talus passe juste en dessous, caché par la bordure.
+// Le sol suit l'altitude de la route la plus proche, même loin d'elle : chaque point prend la moyenne des altitudes
+// de la route alentour, pondérée par 1 / (distance + 1)^4 (la plus proche l'emporte, et le passage d'une route à
+// l'autre reste doux). Jamais au-dessus d'une route plus basse toute proche (épingles, lacets : la route reste
+// visible). Sous la chaussée, le sol passe juste en dessous, caché par la bordure. Au bord du terrain, retour en
+// douceur à la plaine.
 
 class Terrain {
   constructor(road) {
@@ -73,49 +73,35 @@ class Terrain {
     this.nx = Math.ceil((Math.max(...xs) + TERRAIN_MARGIN - this.x0) / TERRAIN_STEP) + 1;
     this.nz = Math.ceil((Math.max(...zs) + TERRAIN_MARGIN - this.z0) / TERRAIN_STEP) + 1;
     this.h = new Float32Array(this.nx * this.nz);
-    const ceiling = new Float32Array(this.nx * this.nz);
+    // les points en tableaux plats (boucles bien plus rapides) ; un point sur deux suffit pour la moyenne
+    const n = pts.length, PX = new Float64Array(n), PZ = new Float64Array(n), PY = new Float64Array(n), PH = new Float64Array(n);
+    pts.forEach(([x, z, y, half], k) => { PX[k] = x; PZ[k] = z; PY[k] = y - TERRAIN_DROP; PH[k] = half; });
     const top = Math.max(...pts.map((q) => q[2]));
-    const reach = (top - this.low) / TERRAIN_TALUS + 1; // au-delà, le talus est déjà redescendu à la plaine
+    const reach = (top - this.low) / TERRAIN_RISE + 1; // au-delà, une route ne peut plus limiter la hauteur
     for (let j = 0; j < this.nz; j++) {
       for (let i = 0; i < this.nx; i++) {
         const x = this.x0 + i * TERRAIN_STEP, z = this.z0 + j * TERRAIN_STEP;
-        let mound = this.low, upper = Infinity; // le talus, et la hauteur à ne pas dépasser
-        for (const [px, pz, py, half] of pts) {
-          const dx = x - px, dz = z - pz;
-          if (dx > reach || dx < -reach || dz > reach || dz < -reach) continue;
-          const d = Math.max(Math.hypot(dx, dz) - half, 0); // 0 sur la chaussée
-          mound = Math.max(mound, py - TERRAIN_DROP - TERRAIN_TALUS * d); // le talus de cette route
-          upper = Math.min(upper, py - TERRAIN_DROP + TERRAIN_RISE * d); // jamais sur une route plus basse
+        let sum = 0, weight = 0, upper = Infinity; // l'altitude des routes alentour, et la hauteur à ne pas dépasser
+        for (let k = 0; k < n; k++) {
+          const dx = x - PX[k], dz = z - PZ[k];
+          const d = Math.max(Math.sqrt(dx * dx + dz * dz) - PH[k], 0); // 0 sur la chaussée
+          if ((k & 1) === 0) { // la moyenne : 1 / (d + 1)^4
+            const q = (d + 1) * (d + 1), w = 1 / (q * q);
+            sum += w * PY[k];
+            weight += w;
+          }
+          if (dx < reach && dx > -reach && dz < reach && dz > -reach) { // jamais sur une route plus basse toute proche
+            const cap = PY[k] + TERRAIN_RISE * d;
+            if (cap < upper) upper = cap;
+          }
         }
-        this.h[j * this.nx + i] = mound;
-        ceiling[j * this.nx + i] = upper;
+        let y = Math.min(sum / weight, upper);
+        const edge = Math.min(i, j, this.nx - 1 - i, this.nz - 1 - j) * TERRAIN_STEP; // au bord : la plaine
+        const f = Math.min(edge / TERRAIN_EDGE, 1);
+        y = this.low + (y - this.low) * f * f * (3 - 2 * f);
+        this.h[j * this.nx + i] = y;
       }
     }
-    // entre deux routes hautes, le talus ne redescend pas : les creux étroits sont comblés jusqu'au plus bas de leurs
-    // deux bords (une fermeture : chaque point prend le plus haut alentour, puis le plus bas de ces hauteurs)
-    const r = Math.round(TERRAIN_FILL / TERRAIN_STEP);
-    this.h = this.spread(this.spread(this.h, r, Math.max), r, Math.min);
-    for (let k = 0; k < this.h.length; k++) this.h[k] = Math.min(this.h[k], ceiling[k]); // jamais sur une route
-  }
-
-  // le plus haut (ou le plus bas, selon `pick`) des points de la grille à moins de r cases, ligne puis colonne
-  spread(src, r, pick) {
-    const { nx, nz } = this, tmp = new Float32Array(src.length), out = new Float32Array(src.length);
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        let v = src[j * nx + i];
-        for (let k = Math.max(0, i - r); k <= Math.min(nx - 1, i + r); k++) v = pick(v, src[j * nx + k]);
-        tmp[j * nx + i] = v;
-      }
-    }
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        let v = tmp[j * nx + i];
-        for (let k = Math.max(0, j - r); k <= Math.min(nz - 1, j + r); k++) v = pick(v, tmp[k * nx + i]);
-        out[j * nx + i] = v;
-      }
-    }
-    return out;
   }
 
   // la hauteur du terrain en (x, z), entre les points de la grille
