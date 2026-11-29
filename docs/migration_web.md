@@ -129,7 +129,10 @@ route seulement s'il ne l'a pas.
 Fait ainsi : `board3d.js` est chargé seulement quand on choisit « Vue 3D ». Route en maillage, qui s'arrondit aux changements de pente (interpolation cubique monotone de l'altitude : ni bosse ni creux inventés), posée sur un sol qui suit l'altitude de la route la plus proche, même loin d'elle (class Terrain : moyenne des
 altitudes de la route pondérée par 1 / (distance + 1)^4, plus des collines (jusqu'à 3 de haut) et des montagnes
 d'autant plus hautes que la course a de dénivelé (2,2 fois l'écart entre son point le plus bas et le plus haut),
-qui naissent à 2 cases de la route et sont pleines à 12 cases, sur 28 cases autour du parcours ; jamais
+qui naissent à 2 cases de la route et sont pleines à 12 cases, sur 28 cases autour du parcours ; décor (class
+Decor) : roche au-dessus de 3,4 et sur les pentes raides, neige au-dessus de 5,4 (jamais à moins de 2 cases de la
+route), sapins loin des routes et hors de la roche, spectateurs au bord de la route (3 par case et par côté au
+départ et à l'arrivée, 1,3 en montée, 0,15 ailleurs) qui sautillent sur la ligne et dans les montées ; jamais
 au-dessus d'une route plus basse toute proche,
 retour en douceur à la plaine au bord, 20 cases autour du parcours ; une texture de pelouse sur tout le sol), avec une
 bordure fine sous la chaussée (plus profonde, en terre, là où une route passe au-dessus d'une autre), bords, files, traits entre cases, damier

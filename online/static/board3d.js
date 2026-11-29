@@ -27,6 +27,17 @@ const TERRAIN_MOUNTAINS = 2.2; // les montagnes : 2,2 fois l'écart entre le poi
 const TERRAIN_HILLS_FROM = 2, TERRAIN_HILLS_FULL = 12; // le relief naît à 2 cases de la route, plein à 12
 const TERRAIN_RISE = 1.9; // il ne monte jamais au-dessus d'une route voisine plus basse (pente maximale vers elle)
 const GRASS_TILE = 2; // la texture de pelouse se répète toutes les 2 cases
+// le décor : roche et neige en altitude, arbres, spectateurs
+const ROCK_FROM = 3.4, SNOW_FROM = 5.4; // altitude (en cases) où commence la roche, puis la neige
+const ROCK_STEEP = 1.1; // une pente plus raide que ça est rocheuse, même plus bas
+const DECOR_CLEAR = 2; // pas de roche à moins de 2 cases de la route : elle passe sur l'herbe
+const ROCK = "#7b7266", SNOW = "#eef3f6";
+const TREE_STEP = 1.4; // une place d'arbre toutes les 1,4 case (puis un tirage)
+const TREE_CLEAR = 2.2; // pas d'arbre à moins de 2,2 cases d'une route
+const TREE_CHANCE = 0.45;
+const SPECTATORS_PER_SQUARE = { line: 3, climb: 1.3, other: 0.15 }; // par côté : départ / arrivée, montée, ailleurs
+const SHIRTS = ["#ef4444", "#f59e0b", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#f8fafc", "#111827"];
+const SKINS = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524"];
 const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
 const SLICES = 6; // tranches d'une case droite : la route s'arrondit aux changements de pente
@@ -76,6 +87,7 @@ class Terrain {
     this.nx = Math.ceil((Math.max(...xs) + TERRAIN_MARGIN - this.x0) / TERRAIN_STEP) + 1;
     this.nz = Math.ceil((Math.max(...zs) + TERRAIN_MARGIN - this.z0) / TERRAIN_STEP) + 1;
     this.h = new Float32Array(this.nx * this.nz);
+    this.near = new Float32Array(this.nx * this.nz); // distance à la route la plus proche (décor)
     // les points en tableaux plats (boucles bien plus rapides) ; un point sur deux suffit pour la moyenne
     const n = pts.length, PX = new Float64Array(n), PZ = new Float64Array(n), PY = new Float64Array(n), PH = new Float64Array(n);
     pts.forEach(([x, z, y, half], k) => { PX[k] = x; PZ[k] = z; PY[k] = y - TERRAIN_DROP; PH[k] = half; });
@@ -109,6 +121,7 @@ class Terrain {
         const f = Math.min(edge / TERRAIN_EDGE, 1);
         y = this.low + (y - this.low) * f * f * (3 - 2 * f);
         this.h[j * this.nx + i] = y;
+        this.near[j * this.nx + i] = near;
       }
     }
   }
@@ -128,10 +141,25 @@ class Terrain {
 
   // la hauteur du terrain en (x, z), entre les points de la grille
   at(x, z) {
+    return this.sample(this.h, x, z);
+  }
+
+  // la distance à la route la plus proche en (x, z)
+  nearAt(x, z) {
+    return this.sample(this.near, x, z);
+  }
+
+  // la pente en (x, z) : de combien le terrain monte par case, dans la direction la plus raide
+  slopeAt(x, z) {
+    const e = TERRAIN_STEP;
+    return Math.hypot(this.at(x + e, z) - this.at(x - e, z), this.at(x, z + e) - this.at(x, z - e)) / (2 * e);
+  }
+
+  sample(grid, x, z) {
     const fi = Math.min(Math.max((x - this.x0) / TERRAIN_STEP, 0), this.nx - 1.001);
     const fj = Math.min(Math.max((z - this.z0) / TERRAIN_STEP, 0), this.nz - 1.001);
     const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j, n = this.nx;
-    const a = this.h[j * n + i], b = this.h[j * n + i + 1], c = this.h[(j + 1) * n + i], d = this.h[(j + 1) * n + i + 1];
+    const a = grid[j * n + i], b = grid[j * n + i + 1], c = grid[(j + 1) * n + i], d = grid[(j + 1) * n + i + 1];
     return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
   }
 
@@ -141,11 +169,17 @@ class Terrain {
     g.translate(this.x0 + ((this.nx - 1) * TERRAIN_STEP) / 2, 0, this.z0 + ((this.nz - 1) * TERRAIN_STEP) / 2);
     const pos = g.attributes.position, top = Math.max(...this.h, 0.5);
     const colors = new Float32Array(pos.count * 3), low = new THREE.Color(TERRAIN_GREEN), high = new THREE.Color(TERRAIN_HIGH);
-    const c = new THREE.Color();
+    const c = new THREE.Color(), rock = new THREE.Color(ROCK), snow = new THREE.Color(SNOW);
+    const ramp = (v, a, b) => { const f = Math.min(Math.max((v - a) / (b - a), 0), 1); return f * f * (3 - 2 * f); };
     for (let v = 0; v < pos.count; v++) {
-      const y = this.at(pos.getX(v), pos.getZ(v));
+      const x = pos.getX(v), z = pos.getZ(v), y = this.at(x, z);
       pos.setY(v, y);
       c.copy(low).lerp(high, Math.max(0, Math.min(1, (y - this.low) / top)) * 0.8);
+      // la roche en altitude et sur les pentes raides (pas au bord de la route), la neige tout en haut
+      const away = ramp(this.nearAt(x, z), DECOR_CLEAR, DECOR_CLEAR + 1.5);
+      const stone = Math.max(ramp(y, ROCK_FROM - 0.4, ROCK_FROM + 0.4), ramp(this.slopeAt(x, z), ROCK_STEEP - 0.3, ROCK_STEEP + 0.3));
+      c.lerp(rock, stone * away);
+      c.lerp(snow, ramp(y, SNOW_FROM - 0.3, SNOW_FROM + 0.3) * away);
       colors.set([c.r, c.g, c.b], v * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -156,6 +190,108 @@ class Terrain {
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map }));
     m.receiveShadow = true;
     return m;
+  }
+}
+
+// ------------------------------------------------------------------ le décor
+// Des arbres loin de la route (pas sur la roche ni sur les pentes raides), et des spectateurs au bord de la route :
+// nombreux au départ et à l'arrivée, assez nombreux dans les montées, rares ailleurs. Tirages fixés par le parcours
+// (le même parcours a toujours le même décor). Les spectateurs des montées et de la ligne sautillent.
+
+class Decor {
+  constructor(road) {
+    this.group = new THREE.Group();
+    const T = road.terrain;
+    this.trees(T);
+    this.crowd(road, T);
+  }
+
+  trees(T) {
+    const spots = [];
+    const w = (T.nx - 1) * TERRAIN_STEP, d = (T.nz - 1) * TERRAIN_STEP;
+    let k = 0;
+    for (let z = T.z0 + 3; z < T.z0 + d - 3; z += TREE_STEP) {
+      for (let x = T.x0 + 3; x < T.x0 + w - 3; x += TREE_STEP) {
+        k++;
+        if (rnd(k * 1.91) > TREE_CHANCE) continue;
+        const px = x + (rnd(k * 2.37) - 0.5) * TREE_STEP, pz = z + (rnd(k * 3.11) - 0.5) * TREE_STEP;
+        if (T.nearAt(px, pz) < TREE_CLEAR) continue; // loin de toute route
+        const y = T.at(px, pz);
+        if (y > ROCK_FROM - 0.4 || T.slopeAt(px, pz) > ROCK_STEEP - 0.3) continue; // pas sur la roche
+        spots.push([px, y, pz, 0.8 + rnd(k * 5.3) * 1.0, rnd(k * 7.7)]);
+      }
+    }
+    if (!spots.length) return;
+    const trunkGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.4, 6);
+    trunkGeo.translate(0, 0.2, 0);
+    const crownGeo = new THREE.ConeGeometry(0.36, 0.95, 8);
+    crownGeo.translate(0, 0.8, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: "#6b4a2b" }), spots.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), spots.length);
+    const m = new THREE.Object3D(), c = new THREE.Color();
+    spots.forEach(([x, y, z, size, tint], i) => {
+      m.position.set(x, y - 0.02, z);
+      m.scale.set(size, size * (0.9 + tint * 0.4), size);
+      m.rotation.y = tint * 6;
+      m.updateMatrix();
+      trunks.setMatrixAt(i, m.matrix);
+      crowns.setMatrixAt(i, m.matrix);
+      crowns.setColorAt(i, c.set("#1f5f35").lerp(new THREE.Color("#3f7f3a"), tint)); // des verts variés
+    });
+    for (const mesh of [trunks, crowns]) { mesh.castShadow = true; mesh.receiveShadow = true; this.group.add(mesh); }
+  }
+
+  crowd(road, T) {
+    const n = road.data.n, start = road.data.start, people = [];
+    for (let s = 0; s < Math.min(n + 3, road.squares.length); s++) {
+      const line = (s >= start - 1 && s <= start + 2) || s >= n - 2; // la ligne de départ, l'arrivée
+      const climb = road.squares[s].kind === "A";
+      const per = line ? SPECTATORS_PER_SQUARE.line : climb ? SPECTATORS_PER_SQUARE.climb : SPECTATORS_PER_SQUARE.other;
+      const lanes = road.squares[s].lanes;
+      for (const side of [-1, 1]) {
+        const count = Math.floor(per + rnd(s * 13.1 + side));
+        for (let q = 0; q < count; q++) {
+          const seed = s * 31.7 + side * 7.3 + q * 3.9;
+          const off = 0.3 + rnd(seed) * 0.7; // à quelques pas du bord de la route
+          const lane = side > 0 ? lanes - 0.5 + off / 0.7 : -0.5 - off / 0.7;
+          const at = road.point(s + (rnd(seed * 1.7) - 0.5) * 0.9, lane);
+          if (T.nearAt(at.x, at.z) < 0.25) continue; // jamais sur une autre route
+          people.push({ x: at.x, y: T.at(at.x, at.z), z: at.z, cheer: line || climb, phase: rnd(seed * 2.3) * 6,
+                        shirt: SHIRTS[Math.floor(rnd(seed * 4.1) * SHIRTS.length)],
+                        skin: SKINS[Math.floor(rnd(seed * 5.9) * SKINS.length)] });
+        }
+      }
+    }
+    if (!people.length) return;
+    const bodyGeo = new THREE.CapsuleGeometry(0.1, 0.28, 3, 8);
+    const headGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    this.bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), people.length);
+    this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), people.length);
+    const c = new THREE.Color();
+    people.forEach((p, i) => {
+      this.bodies.setColorAt(i, c.set(p.shirt));
+      this.heads.setColorAt(i, c.set(p.skin));
+    });
+    for (const mesh of [this.bodies, this.heads]) { mesh.castShadow = true; this.group.add(mesh); }
+    this.people = people;
+    this.update(0);
+  }
+
+  // les spectateurs de la ligne et des montées sautillent
+  update(t) {
+    if (!this.people) return;
+    const m = new THREE.Object3D();
+    this.people.forEach((p, i) => {
+      const hop = p.cheer ? Math.abs(Math.sin(t * 6 + p.phase)) * 0.12 : Math.abs(Math.sin(t * 1.5 + p.phase)) * 0.02;
+      m.position.set(p.x, p.y + 0.24 + hop, p.z);
+      m.updateMatrix();
+      this.bodies.setMatrixAt(i, m.matrix);
+      m.position.y = p.y + 0.6 + hop;
+      m.updateMatrix();
+      this.heads.setMatrixAt(i, m.matrix);
+    });
+    this.bodies.instanceMatrix.needsUpdate = true;
+    this.heads.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -266,6 +402,8 @@ class Road {
     const top = [], topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
     this.terrain = new Terrain(this);
     group.add(this.terrain.mesh());
+    this.decor = new Decor(this);
+    group.add(this.decor.group);
     const cliff = new THREE.Color(CLIFF);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;
@@ -1267,6 +1405,7 @@ export function createBoard3D(container, colors) {
       camera.position.lerpVectors(move.from.position, move.to.position, e);
       if (f >= 1) move = null;
     }
+    if (road.decor) road.decor.update(animate ? t : 0); // les spectateurs sautillent
     controls.update();
     renderer.render(scene, camera);
     labels.render(scene, camera);

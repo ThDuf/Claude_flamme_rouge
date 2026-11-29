@@ -53,7 +53,8 @@ qui rejoint avec le code.
   (`…?code=CODE&watch=1`) s'ouvre sur n'importe quel appareil, sans prendre de place dans le salon.
 - Vue 3D (option, la 2D par défaut ; réglage de chaque navigateur) : bouton « Vue 3D », une vraie scène 3D
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
-  montagnes quand la course a beaucoup de dénivelé), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
+  montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
+  route, nombreux au départ, à l'arrivée et dans les montées), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
   au clic sur « Fatigue », ceux qui prennent une carte Fatigue en rouge avec un halo, et la météo animée. Clic gauche = déplacer, clic molette (ou droit) = tourner,
   molette ou ＋/－ = zoom, ⟲ ⟳ = tourner de 30° ; les zooms peloton et tête de course suivent le groupe. La météo y
