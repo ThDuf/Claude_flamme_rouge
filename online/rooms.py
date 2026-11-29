@@ -97,7 +97,7 @@ class Player:
 # mot, jamais le mot lui-même : empreinte -> nom du fichier (sans .json) dans online/parcours_caches.
 HIDDEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parcours_caches")
 HIDDEN_SECRETS = {
-    "df4822298d79589a7cbb0114958d0c5a4ba24f4cd61fdd23586b8a965ee8444c": "Ile d'Aix",
+    "d9a00ec933c83efd05618afb188aaa180f12c731d8ae4384dec4a749dae01a3c": "Ile d'Aix",
 }
 GROUP_HIDDEN = "Parcours secret"
 
