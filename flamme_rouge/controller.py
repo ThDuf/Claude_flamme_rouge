@@ -354,12 +354,15 @@ class TurnController:
 
     def _exhaustion(self) -> None:
         g = self.game
+        coasting = [r for r in g.exposed_riders() if g.coasting(r)]  # avant la fatigue : roue libre en descente
         exhausted = g.apply_exhaustion()
         self.log.append(LogLine("Fatigue", heading=True))
+        for r in coasting:
+            self.log.append(LogLine(f"{r.name} en roue libre dans la descente : pas de carte Fatigue", r.team))
         if exhausted:
             for r in exhausted:
                 self.log.append(LogLine(f"{r.name} reçoit une carte Fatigue (2)", r.team))
-        else:
+        elif not coasting:
             self.log.append(LogLine("Personne n'est fatigué."))
         g.check_finish()
         g.turn += 1

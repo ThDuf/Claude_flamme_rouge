@@ -25,6 +25,7 @@ from .stage import MOUNTAIN, SPRINT, Arrival, TokenStack, TokenWin, finish_secon
 
 HAND_SIZE = 4
 MOUNTAIN_SPEED = 5  # plafond en montée ET minimum en descente
+COASTING_VALUES = (2, 3, 4)  # variante maison : en descente avec une de ces cartes, pas de carte Fatigue
 SUPPLY_SPEED = 4  # extension Peloton : minimum quand on part d'une zone de ravitaillement
 MAX_PER_SQUARE = 2  # files d'une case ordinaire (voir Track.lanes pour les autres)
 CRASH_PENALTY = 2  # extension Météo : un coureur qui se relève avance de 2 cases de moins
@@ -440,6 +441,9 @@ class Game:
         ce que plus personne ne puisse aspirer (un coureur peut donc aspirer
         plusieurs fois). Un coureur sur une case de montée ne donne ni ne reçoit d'aspiration.
 
+        Pack à cheval sur une montée (la tête déjà sortie, la queue encore dedans) : seuls les coureurs devant la
+        montée avancent ; ceux de la montée restent, et le pack se coupe en deux (choix faute de règle explicite).
+
         Hypothèse à vérifier : si la case vide visée est elle-même une montée, le pack n'aspire pas.
         Extension Météo : pareil pour une case de vent de travers ou une case avec un coureur à terre.
         Extension Peloton : pareil sur les pavés ; et si la case de devant a moins de files (sortie d'une
@@ -455,9 +459,16 @@ class Game:
                     continue
                 if self.no_slipstream(front[0]):  # ne peut pas donner
                     continue
-                if self.no_slipstream(gap_square) or any(self.no_slipstream(s) for s in rear):  # ne peut pas recevoir
+                if self.no_slipstream(gap_square):  # la case à combler ne reçoit pas d'aspiration
                     continue
-                to_shift.update(rear)
+                # du devant du pack vers l'arrière, jusqu'au premier coureur qui ne peut pas recevoir (montée…) :
+                # ceux-là avancent, le reste du pack reste derrière
+                takers = []
+                for square in reversed(rear):
+                    if self.no_slipstream(square):
+                        break
+                    takers.append(square)
+                to_shift.update(takers)
             if not to_shift:
                 return moved
             shifted = False
@@ -484,11 +495,21 @@ class Game:
             or any(r.crashed for r in self.riders_at(square))
         )
 
-    def exhaustion_riders(self) -> list[Rider]:
-        """Les coureurs qui prendront une carte Fatigue : la case devant eux est entièrement vide.
-        Les équipes fantômes (Peloton, Muscle) n'en prennent jamais."""
+    def exposed_riders(self) -> list[Rider]:
+        """Les coureurs qui ont le vent de face : la case devant eux est entièrement vide.
+        Les équipes fantômes (Peloton, Muscle) n'en souffrent jamais."""
         return [r for r in self.riders if not self.riders_at(r.position + 1) and not self.is_ghost(r)
                 and not (self.tour and r.position >= len(self.track))]  # Grand Tour : pas pour les arrivés
+
+    def coasting(self, rider: Rider) -> bool:
+        """En roue libre (variante maison) : le coureur a fini son mouvement en descente avec une petite carte
+        (2 à 4) ; il s'est laissé rouler, il ne prend pas de carte Fatigue même seul devant."""
+        value = self.last_values.get(rider)
+        return self.track.kind(rider.position) == DESCENT and value is not None and value in COASTING_VALUES
+
+    def exhaustion_riders(self) -> list[Rider]:
+        """Les coureurs qui prendront une carte Fatigue : le vent de face, sauf ceux en roue libre en descente."""
+        return [r for r in self.exposed_riders() if not self.coasting(r)]
 
     def apply_exhaustion(self) -> list[Rider]:
         """Fatigue : un coureur dont la case devant lui est entièrement vide reçoit une carte Fatigue (2)."""
