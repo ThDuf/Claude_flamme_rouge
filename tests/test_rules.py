@@ -210,6 +210,20 @@ def test_rider_on_ascent_cannot_receive_slipstream():
     assert rider(g, "0r").position == 1
 
 
+def test_a_pack_astride_a_climb_splits_in_two():
+    # montée en 5-6, descente en 7-9 : le pack 6-7 a sa tête en descente, sa queue en montée ; devant, 9
+    g = make("....." + "AA" + "DDD" + "." * 10, {"0r": 6, "0s": 7, "1r": 9})
+    g.apply_slipstream()
+    assert rider(g, "0s").position == 8  # sorti de la montée : il aspire et rejoint le coureur de devant
+    assert rider(g, "0r").position == 6  # encore dans la montée : il reste, le pack est coupé en deux
+
+
+def test_a_pack_with_its_head_in_the_climb_does_not_move():
+    g = make("....." + "AA" + "DDD" + "." * 10, {"0r": 5, "0s": 6, "1r": 8})
+    g.apply_slipstream()
+    assert (rider(g, "0r").position, rider(g, "0s").position) == (5, 6)
+
+
 # --------------------------------------------------------------------- fatigue
 
 

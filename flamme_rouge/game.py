@@ -440,6 +440,9 @@ class Game:
         ce que plus personne ne puisse aspirer (un coureur peut donc aspirer
         plusieurs fois). Un coureur sur une case de montée ne donne ni ne reçoit d'aspiration.
 
+        Pack à cheval sur une montée (la tête déjà sortie, la queue encore dedans) : seuls les coureurs devant la
+        montée avancent ; ceux de la montée restent, et le pack se coupe en deux (choix faute de règle explicite).
+
         Hypothèse à vérifier : si la case vide visée est elle-même une montée, le pack n'aspire pas.
         Extension Météo : pareil pour une case de vent de travers ou une case avec un coureur à terre.
         Extension Peloton : pareil sur les pavés ; et si la case de devant a moins de files (sortie d'une
@@ -455,9 +458,16 @@ class Game:
                     continue
                 if self.no_slipstream(front[0]):  # ne peut pas donner
                     continue
-                if self.no_slipstream(gap_square) or any(self.no_slipstream(s) for s in rear):  # ne peut pas recevoir
+                if self.no_slipstream(gap_square):  # la case à combler ne reçoit pas d'aspiration
                     continue
-                to_shift.update(rear)
+                # du devant du pack vers l'arrière, jusqu'au premier coureur qui ne peut pas recevoir (montée…) :
+                # ceux-là avancent, le reste du pack reste derrière
+                takers = []
+                for square in reversed(rear):
+                    if self.no_slipstream(square):
+                        break
+                    takers.append(square)
+                to_shift.update(takers)
             if not to_shift:
                 return moved
             shifted = False
