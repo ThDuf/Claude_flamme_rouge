@@ -39,6 +39,11 @@ const TREE_CHANCE = 0.45;
 const SPECTATORS_PER_SQUARE = { line: 3, climb: 1.3, other: 0.15 }; // par côté : départ / arrivée, montée, ailleurs
 const SHIRTS = ["#ef4444", "#f59e0b", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#f8fafc", "#111827"];
 const SKINS = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524"];
+// les invités d'un mariage (un lieu peut le demander, voir lieux.js) : costumes et cravates, robes et chapeaux
+const SUITS = ["#111827", "#1f2937", "#374151", "#1e3a5f", "#4b5563", "#d6d3d1"];
+const TIES = ["#b91c1c", "#1d4ed8", "#a16207", "#be185d", "#15803d", "#111827"];
+const DRESSES = ["#f9a8d4", "#93c5fd", "#fde68a", "#c4b5fd", "#86efac", "#fca5a5", "#5eead4", "#1e3a8a"];
+const HATS = ["#f5f5f4", "#fbcfe8", "#1f2937", "#fde68a"];
 const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
 const SLICES = 6; // tranches d'une case droite : la route s'arrondit aux changements de pente
@@ -276,11 +281,13 @@ class Decor {
 
   crowd(road, T) {
     const n = road.data.n, start = road.data.start, people = [];
+    const wedding = this.place && this.place.def.crowd === "mariage"; // des invités de mariage (lieux.js)
     for (let s = 0; s < Math.min(n + 3, road.squares.length); s++) {
       const line = (s >= start - 1 && s <= start + 2) || s >= n - 2; // la ligne de départ, l'arrivée
       const climb = road.squares[s].kind === "A";
       const per = line ? SPECTATORS_PER_SQUARE.line : climb ? SPECTATORS_PER_SQUARE.climb : SPECTATORS_PER_SQUARE.other;
       const lanes = road.squares[s].lanes;
+      const center = road.point(s, (lanes - 1) / 2);
       for (const side of [-1, 1]) {
         const count = Math.floor(per + rnd(s * 13.1 + side));
         for (let q = 0; q < count; q++) {
@@ -289,44 +296,59 @@ class Decor {
           const lane = side > 0 ? lanes - 0.5 + off / 0.7 : -0.5 - off / 0.7;
           const at = road.point(s + (rnd(seed * 1.7) - 0.5) * 0.9, lane);
           if (T.nearAt(at.x, at.z) < 0.25) continue; // jamais sur une autre route
-          if (this.place && !this.place.dry(at.x, at.z)) continue; // ni dans l'eau
+          if (this.place && !this.place.dry(at.x, at.z)) continue; // ni dans l'eau, ni sur les mariés
+          const pick = (list, k) => list[Math.floor(rnd(seed * k) * list.length)];
+          const style = !wedding ? "casual" : rnd(seed * 6.7) < 0.5 ? "suit" : "dress";
           people.push({ x: at.x, y: T.at(at.x, at.z), z: at.z, cheer: line || climb, phase: rnd(seed * 2.3) * 6,
-                        shirt: SHIRTS[Math.floor(rnd(seed * 4.1) * SHIRTS.length)],
-                        skin: SKINS[Math.floor(rnd(seed * 5.9) * SKINS.length)] });
+                        turn: Math.atan2(center.x - at.x, center.z - at.z), style, skin: pick(SKINS, 5.9),
+                        colors: { casual: pick(SHIRTS, 4.1), suit: pick(SUITS, 4.1), dress: pick(DRESSES, 4.1),
+                                  tie: pick(TIES, 8.3), hat: rnd(seed * 9.7) < 0.5 ? pick(HATS, 7.1) : null } });
         }
       }
     }
     if (!people.length) return;
-    const bodyGeo = new THREE.CapsuleGeometry(0.1, 0.28, 3, 8);
-    const headGeo = new THREE.SphereGeometry(0.09, 10, 8);
-    this.bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), people.length);
-    this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), people.length);
+    // chaque silhouette est faite de pièces : [géométrie, couleur, hauteur, avancée vers la route, qui la porte]
+    const color = (key) => (p) => p.colors[key];
+    const parts = [
+      [new THREE.CapsuleGeometry(0.1, 0.28, 3, 8), color("casual"), 0.24, 0, (p) => p.style === "casual"],
+      [new THREE.CapsuleGeometry(0.1, 0.28, 3, 8), color("suit"), 0.24, 0, (p) => p.style === "suit"], // le costume
+      [new THREE.BoxGeometry(0.07, 0.14, 0.02), () => "#ffffff", 0.42, 0.093, (p) => p.style === "suit"], // la chemise
+      [new THREE.BoxGeometry(0.025, 0.12, 0.022), color("tie"), 0.41, 0.1, (p) => p.style === "suit"], // la cravate
+      [new THREE.ConeGeometry(0.17, 0.34, 14), color("dress"), 0.17, 0, (p) => p.style === "dress"], // la jupe
+      [new THREE.CapsuleGeometry(0.072, 0.12, 3, 8), color("dress"), 0.42, 0, (p) => p.style === "dress"], // le haut
+      [new THREE.SphereGeometry(0.09, 10, 8), (p) => p.skin, 0.6, 0, () => true], // la tête
+      [new THREE.CylinderGeometry(0.14, 0.14, 0.015, 16), color("hat"), 0.665, 0, (p) => p.style === "dress" && p.colors.hat], // le chapeau
+      [new THREE.CylinderGeometry(0.065, 0.075, 0.07, 12), color("hat"), 0.7, 0, (p) => p.style === "dress" && p.colors.hat],
+    ];
     const c = new THREE.Color();
-    people.forEach((p, i) => {
-      this.bodies.setColorAt(i, c.set(p.shirt));
-      this.heads.setColorAt(i, c.set(p.skin));
-    });
-    for (const mesh of [this.bodies, this.heads]) { mesh.castShadow = true; this.group.add(mesh); }
+    this.parts = parts.map(([geo, paint, y, ahead, wears]) => {
+      const who = people.filter(wears);
+      if (!who.length) return null;
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), who.length);
+      who.forEach((p, i) => mesh.setColorAt(i, c.set(paint(p))));
+      mesh.castShadow = true;
+      this.group.add(mesh);
+      return { mesh, who, y, ahead };
+    }).filter(Boolean);
     this.people = people;
     this.update(0);
   }
 
-  // les spectateurs de la ligne et des montées sautillent
+  // les spectateurs de la ligne et des montées sautillent ; ils regardent la route
   update(t) {
-    if (this.place) this.place.update(t); // les phares, l'écume
-    if (!this.people) return;
+    if (this.place) this.place.update(t); // les phares, l'écume, les mariés
+    if (!this.parts) return;
     const m = new THREE.Object3D();
-    this.people.forEach((p, i) => {
-      const hop = p.cheer ? Math.abs(Math.sin(t * 6 + p.phase)) * 0.12 : Math.abs(Math.sin(t * 1.5 + p.phase)) * 0.02;
-      m.position.set(p.x, p.y + 0.24 + hop, p.z);
-      m.updateMatrix();
-      this.bodies.setMatrixAt(i, m.matrix);
-      m.position.y = p.y + 0.6 + hop;
-      m.updateMatrix();
-      this.heads.setMatrixAt(i, m.matrix);
-    });
-    this.bodies.instanceMatrix.needsUpdate = true;
-    this.heads.instanceMatrix.needsUpdate = true;
+    for (const { mesh, who, y, ahead } of this.parts) {
+      who.forEach((p, i) => {
+        const hop = p.cheer ? Math.abs(Math.sin(t * 6 + p.phase)) * 0.12 : Math.abs(Math.sin(t * 1.5 + p.phase)) * 0.02;
+        m.position.set(p.x + Math.sin(p.turn) * ahead, p.y + y + hop, p.z + Math.cos(p.turn) * ahead);
+        m.rotation.y = p.turn;
+        m.updateMatrix();
+        mesh.setMatrixAt(i, m.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
@@ -438,9 +460,9 @@ class Road {
     this.place = placeFor(this.data.name); // un parcours au décor à lui (lieux.js), sinon null
     this.terrain = new Terrain(this);
     group.add(this.terrain.mesh());
+    if (this.place) group.add(this.place.build(this, this.terrain, TERRAIN_STEP)); // avant le décor : ses mariés
     this.decor = new Decor(this);
     group.add(this.decor.group);
-    if (this.place) group.add(this.place.build(this, this.terrain, TERRAIN_STEP));
     const cliff = new THREE.Color(CLIFF);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;

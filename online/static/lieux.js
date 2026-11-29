@@ -37,8 +37,14 @@ const PLACES = {
     forests: [{ at: [28.6, 33.1], r: 7.5 }],
     // un petit village le long de la route, après le départ (et son clocher)
     villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.4, 6.6] }],
-    // deux phares, blancs en bas et rouges en haut, sur la pointe
-    lighthouses: [[-4.5, 6.0], [-7.6, 1.5]],
+    // deux phares proches, blancs en bas et rouges en haut, sur la pointe : l'un a sa lanterne, l'autre un réflecteur rouge
+    lighthouses: [{ at: [-5.4, 4.4], light: true }, { at: [-6.8, 2.8], light: false }],
+    // des tentes de camping au pied des phares, juste avant le départ
+    tents: [{ at: [-3.9, 2.4], color: "#f97316", turn: 0.4 }, { at: [-4.4, 0.6], color: "#16a34a", turn: -0.3 },
+            { at: [-2.7, 0.2], color: "#2563eb", turn: 1.2 }],
+    // les spectateurs sont invités à un mariage, et les mariés attendent à l'arrivée
+    crowd: "mariage",
+    newlyweds: true,
     // un petit fort sur une colline, dans la boucle
     forts: [{ at: [16.9, 31.8], hill: 1.3, r: 4.6, flat: 1.6 }],
   },
@@ -148,11 +154,13 @@ class Place {
     const y = -z;
     if (this.land(x, y) < 1.6 || this.beach(x, y) > 0.2 || this.inVillage(x, y, 0.6) || this.inForest(x, y)) return false;
     if ((this.def.forts || []).some((f) => Math.hypot(x - f.at[0], y - f.at[1]) < f.flat + 0.8)) return false;
-    return !(this.def.lighthouses || []).some(([lx, ly]) => Math.hypot(x - lx, y - ly) < 1.3);
+    if ((this.def.tents || []).some((t) => Math.hypot(x - t.at[0], y - t.at[1]) < 1.1)) return false;
+    return !(this.def.lighthouses || []).some((l) => Math.hypot(x - l.at[0], y - l.at[1]) < 1.3);
   }
 
-  // un spectateur peut-il se tenir en (x, z) ? (pas dans l'eau)
+  // un spectateur peut-il se tenir en (x, z) ? (pas dans l'eau, ni sur les mariés)
   dry(x, z) {
+    if ((this.couple || []).some((p) => Math.hypot(x - p.position.x, z - p.position.z) < 0.6)) return false;
     return this.land(x, -z) > 0.4;
   }
 
@@ -181,12 +189,22 @@ class Place {
     const group = new THREE.Group();
     if (this.coast) group.add(this.sea(T, step), this.foam());
     for (const v of this.def.villages || []) group.add(this.village(v, T));
-    this.lights = (this.def.lighthouses || []).map(([x, y], n) => {
-      const house = this.lighthouse(n);
+    this.lights = [];
+    (this.def.lighthouses || []).forEach(({ at: [x, y], light }, n) => {
+      // le réflecteur regarde vers le large (là où la côte est la plus proche)
+      const e = 0.5, gx = this.land(x + e, y) - this.land(x - e, y), gy = this.land(x, y + e) - this.land(x, y - e);
+      const house = this.lighthouse(n, light, Math.atan2(-gx, gy));
       house.position.set(x, Math.max(T.at(x, -y), SEA_LEVEL) - 0.05, -y);
       group.add(house);
-      return house.userData.lamp;
+      if (light) this.lights.push(house.userData.lamp);
     });
+    for (const t of this.def.tents || []) {
+      const tent = this.tent(t.color);
+      tent.position.set(t.at[0], T.at(t.at[0], -t.at[1]) - 0.02, -t.at[1]);
+      tent.rotation.y = t.turn;
+      group.add(tent);
+    }
+    if (this.def.newlyweds) group.add(this.newlyweds(road, T));
     for (const f of this.def.forts || []) {
       const fort = this.fort();
       fort.position.set(f.at[0], T.at(f.at[0], -f.at[1]) - 0.03, -f.at[1]);
@@ -298,8 +316,9 @@ class Place {
     return group;
   }
 
-  // un phare : la tour blanche en bas, rouge en haut, la galerie, la lanterne qui s'allume et s'éteint
-  lighthouse(n) {
+  // un phare : la tour blanche en bas, rouge en haut, la galerie, puis la lanterne qui s'allume et s'éteint, ou un
+  // réflecteur rouge tourné vers le large (`facing` : son angle autour de la verticale)
+  lighthouse(n, light = true, facing = 0) {
     const group = new THREE.Group();
     const add = (geo, color, y, extra = {}) => {
       const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...extra }));
@@ -315,10 +334,95 @@ class Place {
     add(new THREE.CylinderGeometry(0.27, 0.34, 1.5, 16), "#f7f7f2", 0.95); // blanc en bas…
     add(new THREE.CylinderGeometry(0.22, 0.27, 0.95, 16), "#d0312d", 2.17); // … rouge en haut
     add(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 16), "#2b2f36", 2.67); // la galerie
-    const lamp = add(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 12), "#fff3b0", 2.86, { emissive: "#ffd34d", emissiveIntensity: 0.6 });
+    if (light) {
+      group.userData.lamp = add(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 12), "#fff3b0", 2.86,
+                                { emissive: "#ffd34d", emissiveIntensity: 0.6 });
+    } else { // pas de lumière : une tourelle sombre et, devant, un grand disque rouge qui renvoie le soleil
+      add(new THREE.CylinderGeometry(0.15, 0.15, 0.32, 12), "#2b2f36", 2.86);
+      const holder = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 24),
+                                  new THREE.MeshPhongMaterial({ color: "#e0201b", emissive: "#5a0503", specular: "#ffffff", shininess: 120 }));
+      disc.rotation.x = Math.PI / 2; // debout, face vers +z…
+      disc.position.z = 0.2;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 6, 24), new THREE.MeshLambertMaterial({ color: "#f5f5f5" }));
+      rim.position.z = 0.225;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.03), new THREE.MeshLambertMaterial({ color: "#f5f5f5" }));
+      board.position.z = 0.17; // un panneau blanc derrière : le disque rouge se détache sur la tour rouge
+      holder.add(board, disc, rim);
+      holder.position.y = 2.88;
+      holder.rotation.y = facing; // … puis tourné vers le large
+      group.add(holder);
+    }
     add(new THREE.ConeGeometry(0.24, 0.3, 12), "#d0312d", 3.17); // le chapeau
-    group.userData.lamp = lamp;
     return group;
+  }
+
+  // une tente de camping : un toit à deux pans posé au sol, l'entrée plus sombre
+  tent(color) {
+    const group = new THREE.Group(), r = 0.42, length = 0.95;
+    const geo = new THREE.CylinderGeometry(r, r, length, 3);
+    geo.rotateX(-Math.PI / 2); // couchée, une arête en haut
+    geo.translate(0, r / 2, 0);
+    const body = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const door = new THREE.Mesh(new THREE.CircleGeometry(r * 0.55, 3), new THREE.MeshLambertMaterial({ color: "#1f2937" }));
+    door.rotation.z = Math.PI / 2; // une pointe en haut
+    door.position.set(0, r * 0.28, length / 2 + 0.005);
+    group.add(body, door);
+    return group;
+  }
+
+  // les mariés, au bord de la route juste après la ligne d'arrivée (du côté de la terre), face à la route
+  newlyweds(road, T) {
+    const group = new THREE.Group(), n = road.data.n, lanes = road.squares[Math.min(n, road.squares.length - 1)].lanes;
+    const sides = [lanes + 0.4, -1.4]; // à gauche de la route, sinon à droite
+    const side = sides.find((lane) => { const p = road.point(n + 0.3, lane); return this.land(p.x, -p.z) > 0.8; }) ?? sides[0];
+    const center = road.point(n + 0.3, (lanes - 1) / 2);
+    this.couple = [[n + 0.05, this.groom()], [n + 0.55, this.bride()]].map(([s, person]) => {
+      const p = road.point(s, side);
+      person.position.set(p.x, T.at(p.x, p.z), p.z);
+      person.rotation.y = Math.atan2(center.x - p.x, center.z - p.z);
+      person.scale.setScalar(1.15); // un peu plus grands que les invités : on les voit tout de suite
+      group.add(person);
+      return person;
+    });
+    return group;
+  }
+
+  // une silhouette faite de pièces simples (le repère de la personne : y vers le haut, z vers l'avant)
+  figure(parts) {
+    const g = new THREE.Group();
+    for (const [geo, color, x, y, z, extra] of parts) {
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, ...(extra || {}) }));
+      m.position.set(x, y, z);
+      m.castShadow = !(extra && extra.transparent);
+      g.add(m);
+    }
+    return g;
+  }
+
+  groom() {
+    return this.figure([
+      [new THREE.CapsuleGeometry(0.11, 0.32, 3, 10), "#111827", 0, 0.27, 0], // le costume noir
+      [new THREE.BoxGeometry(0.08, 0.16, 0.02), "#ffffff", 0, 0.45, 0.1], // la chemise
+      [new THREE.BoxGeometry(0.09, 0.035, 0.03), "#111827", 0, 0.52, 0.112], // le nœud papillon
+      [new THREE.SphereGeometry(0.025, 8, 6), "#f43f5e", 0.06, 0.5, 0.1], // la boutonnière
+      [new THREE.SphereGeometry(0.095, 12, 10), "#f1c27d", 0, 0.66, 0], // la tête
+      [new THREE.SphereGeometry(0.097, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), "#3b2a1a", 0, 0.675, -0.005], // les cheveux
+    ]);
+  }
+
+  bride() {
+    return this.figure([
+      [new THREE.ConeGeometry(0.24, 0.42, 20), "#fbfbf7", 0, 0.21, 0], // la robe, longue et large
+      [new THREE.CapsuleGeometry(0.08, 0.14, 3, 10), "#fbfbf7", 0, 0.45, 0], // le bustier
+      [new THREE.SphereGeometry(0.09, 12, 10), "#f1c27d", 0, 0.64, 0], // la tête
+      [new THREE.SphereGeometry(0.093, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#7a4a24", 0, 0.655, -0.01], // le chignon
+      [new THREE.ConeGeometry(0.15, 0.5, 16, 1, true), "#ffffff", 0, 0.5, -0.06,
+        { transparent: true, opacity: 0.6, side: THREE.DoubleSide }], // le voile
+      [new THREE.SphereGeometry(0.06, 10, 8), "#f9a8d4", 0, 0.38, 0.13], // le bouquet
+    ]);
   }
 
   // un petit fort : murs de pierre, quatre bastions en pointe, le donjon et son drapeau
@@ -363,6 +467,7 @@ class Place {
       lamp.material.emissiveIntensity = 0.3 + 0.9 * Math.max(0, Math.sin(t * 1.6 + n * 2.1)) ** 4;
     });
     if (this.foamMat) this.foamMat.opacity = 0.4 + 0.25 * Math.sin(t * 1.1);
+    (this.couple || []).forEach((person, n) => { person.rotation.z = 0.05 * Math.sin(t * 2.2 + n * 1.5); }); // ils se balancent
   }
 }
 
