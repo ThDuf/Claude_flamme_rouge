@@ -18,6 +18,8 @@ const BEACH_SLOPE = 0.14, SHORE_SLOPE = 0.5; // montée du terrain par case depu
 const WALLS = ["#f4f0e6", "#ece3d0", "#f8f5ef", "#e9dcc3"]; // maisons blanches ou crème…
 const ROOFS = ["#c0603a", "#b5532f", "#cf7448", "#a94b2b"]; // … aux toits de tuiles
 const STONE = "#cbbd9f", STONE_DARK = "#a99a7c";
+const BEAM = "#fff1b8", BEAM_RED = "#ff1a0a"; // le faisceau du phare, et sa couleur derrière le panneau rouge
+const BEAM_LENGTH = 16, BEAM_SPREAD = 0.1, BEAM_SPEED = 0.7; // longueur, ouverture (par case), vitesse (radians/s)
 
 const smooth = (a, b, v) => { const f = Math.min(Math.max((v - a) / (b - a), 0), 1); return f * f * (3 - 2 * f); };
 const lerp = (a, b, f) => a + (b - a) * f;
@@ -203,8 +205,12 @@ class Place {
       const house = this.lighthouse(n, light, Math.atan2(other.at[0] - x, y - other.at[1]));
       house.position.set(x, Math.max(T.at(x, -y), SEA_LEVEL) - 0.05, -y);
       group.add(house);
+      house.userData.light = light;
       if (light) this.lights.push(house.userData.lamp);
     });
+    // le faisceau du phare allumé, qui tourne ; derrière le panneau de verre de l'autre phare, il devient rouge
+    const lit = group.children.find((h) => h.userData.light), screen = group.children.find((h) => h.userData.pane);
+    if (lit) group.add(this.beams(lit, screen));
     for (const t of this.def.tents || []) {
       const tent = this.tent(t.color);
       tent.position.set(t.at[0], T.at(t.at[0], -t.at[1]) - 0.02, -t.at[1]);
@@ -352,6 +358,7 @@ class Place {
         color: "#ff2a1a", emissive: "#d0160c", specular: "#ffffff", shininess: 110,
         transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
       pane.position.y = 2.86;
+      group.userData.pane = pane;
       pane.rotation.y = facing; // sa face (+z) vers l'autre phare
       pane.renderOrder = 3; // transparent : dessiné après la mer, sinon elle le recouvre
       group.add(pane);
@@ -434,6 +441,41 @@ class Place {
       group.add(cabin, roof);
     }
     group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    return group;
+  }
+
+  // deux faisceaux opposés qui partent de la lanterne ; chacun en deux morceaux : jusqu'au panneau rouge de l'autre
+  // phare (`screen`), puis au-delà, la partie qui se teinte de rouge quand le faisceau passe à travers le panneau
+  beams(lit, screen) {
+    const group = new THREE.Group();
+    group.position.set(lit.position.x, lit.position.y + 2.86, lit.position.z);
+    const cut = screen ? Math.hypot(screen.position.x - lit.position.x, screen.position.z - lit.position.z) : BEAM_LENGTH / 3;
+    // un morceau de faisceau de z0 à z1 (le long de +z), de plus en plus large et de plus en plus pâle
+    const piece = (z0, z1) => {
+      const r = (z) => 0.1 + z * BEAM_SPREAD, fade = (z) => Math.max(0, 1 - z / BEAM_LENGTH);
+      const g = new THREE.CylinderGeometry(r(z1), r(z0), z1 - z0, 20, 1, true);
+      g.rotateX(Math.PI / 2); // l'axe du cylindre le long de +z, le grand bout devant
+      g.translate(0, 0, (z0 + z1) / 2);
+      const pos = g.attributes.position, colors = [];
+      for (let v = 0; v < pos.count; v++) { const f = fade(pos.getZ(v)); colors.push(f, f, f); }
+      g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+        color: BEAM, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide }));
+      m.renderOrder = 4;
+      return m;
+    };
+    const beams = [0, Math.PI].map((turn) => {
+      const holder = new THREE.Group(), near = piece(0.15, cut), far = piece(cut, BEAM_LENGTH);
+      holder.rotation.y = turn;
+      holder.add(near, far);
+      group.add(holder);
+      return { turn, far };
+    });
+    // le panneau, vu depuis la lanterne : sa direction et sa demi-largeur (en angle)
+    const aim = screen ? Math.atan2(screen.position.x - lit.position.x, screen.position.z - lit.position.z) : null;
+    const half = Math.atan2(0.25, cut);
+    this.beam = { group, beams, aim, half, pane: screen && screen.userData.pane };
     return group;
   }
 
@@ -541,11 +583,27 @@ class Place {
     return group;
   }
 
-  // les lanternes clignotent, l'écume va et vient
+  // les faisceaux du phare tournent, l'écume va et vient, les bateaux se balancent
   update(t) {
-    (this.lights || []).forEach((lamp, n) => {
-      lamp.material.emissiveIntensity = 0.3 + 0.9 * Math.max(0, Math.sin(t * 1.6 + n * 2.1)) ** 4;
-    });
+    (this.lights || []).forEach((lamp) => { lamp.material.emissiveIntensity = 1.2; });
+    if (this.beam) {
+      const { group, beams, aim, half, pane } = this.beam, spin = t * BEAM_SPEED;
+      group.rotation.y = spin;
+      let hit = 0;
+      for (const { turn, far } of beams) {
+        // à quel point ce faisceau passe à travers le panneau (1 : en plein dedans, 0 : à côté)
+        let k = 0;
+        if (aim !== null) {
+          const off = Math.abs(Math.atan2(Math.sin(spin + turn - aim), Math.cos(spin + turn - aim)));
+          k = 1 - Math.min(Math.max((off - half * 0.5) / (half + BEAM_SPREAD), 0), 1);
+          k = k * k * (3 - 2 * k);
+        }
+        far.material.color.set(BEAM).lerp(this.red || (this.red = new THREE.Color(BEAM_RED)), k);
+        far.material.opacity = 0.32 + 0.12 * k; // le rouge, un peu plus dense
+        hit = Math.max(hit, k);
+      }
+      if (pane) pane.material.emissiveIntensity = 1 + 1.6 * hit; // le verre s'illumine quand le faisceau le traverse
+    }
     if (this.foamMat) this.foamMat.opacity = 0.4 + 0.25 * Math.sin(t * 1.1);
     (this.boats || []).forEach((boat) => { // la houle
       const p = boat.userData.phase;
