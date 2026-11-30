@@ -120,7 +120,10 @@ canvas { display: block; width: 100%; height: auto; }
 #hand.stacked { flex-direction: column; flex-wrap: nowrap; gap: 0; }
 
 /* deck de départ : onglet sur le bord droit et panneau */
-.deck-tab { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 20; writing-mode: vertical-rl;
+/* onglets du bord droit (deck, règles), l'un sous l'autre */
+.side-tabs { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 20;
+             display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.deck-tab { writing-mode: vertical-rl;
             padding: 14px 8px; border-radius: 8px 0 0 8px; border-right: none; background: var(--card-hi); }
 .deck-tab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .deck-panel { position: fixed; right: 0; top: 0; bottom: 0; width: min(320px, 85vw); z-index: 19; overflow-y: auto;
@@ -253,3 +256,25 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .race-right { grid-area: right; align-self: stretch; min-height: 0; }
   body:not(.tv) #race .log { flex: 1; height: auto; min-height: 120px; }
 }
+
+/* tuto des règles, avant le premier tour de chaque course */
+.tuto-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(3, 7, 18, .78); display: flex;
+                 align-items: flex-start; justify-content: center; overflow-y: auto; padding: 24px 12px; }
+.tuto { max-width: 920px; width: 100%; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); border-top: 3px solid var(--brand); }
+.tuto h2 { font-size: 22px; }
+.tuto p { margin: 6px 0; }
+.tuto-decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin: 10px 0; }
+.tuto-deck { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel);
+             border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.tuto-deck .deck-cards { gap: 5px; }
+.tuto-deck .mini { width: 34px; height: 48px; font-size: 22px; }
+.tuto-pic { display: block; width: 170px; height: auto; flex: none; border-radius: 6px; border: 1px solid var(--border); }
+.tuto-fig svg { display: block; width: 100%; height: auto; }
+.tuto-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.tuto-phase { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+              text-align: center; color: var(--accent); }
+.tuto-phase h4 { margin: 0 0 6px; font-size: 16px; color: var(--text); display: flex; align-items: center;
+                 justify-content: center; gap: 8px; }
+.tuto-phase p { margin: 6px 0 0; color: var(--text); font-size: 14px; }
+.tuto-num { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px;
+            font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }

@@ -44,6 +44,7 @@ STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.
                 "/draw.js": "draw.js", "/board3d.js": "board3d.js", "/lieux.js": "lieux.js", "/editeur": "editor.html", "/editor.js": "editor.js"}
 # Three.js (vue 3D), copié tel quel depuis le paquet npm « three » : le numéro de version est dans le chemin, donc
 # le navigateur peut le garder en cache (un changement de version change l'adresse)
+STATIC_FILES.update({f"/img/{name}": f"img/{name}" for name in ("tuto-rouleur.jpg", "tuto-sprinteur.jpg")})  # tuto des règles
 THREE_DIR = "vendor/three-0.170.0"
 STATIC_FILES.update({f"/{THREE_DIR}/{name}": f"{THREE_DIR}/{name}" for name in (
     "three.module.min.js", "addons/controls/OrbitControls.js", "addons/renderers/CSS2DRenderer.js", "LICENSE.txt")})

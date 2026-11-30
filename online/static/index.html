@@ -179,8 +179,12 @@
     <p class="error" id="race-error"></p>
 
     <!-- deck de départ de mes coureurs : onglet sur le bord droit, panneau qui s'ouvre et se ferme -->
-    <button id="deck-tab" class="deck-tab hidden" aria-controls="deck-panel" aria-expanded="false"
-            title="Voir ou cacher le deck de départ de tes coureurs">🂠 Deck</button>
+    <div class="side-tabs">
+      <button id="deck-tab" class="deck-tab hidden" aria-controls="deck-panel" aria-expanded="false"
+              title="Voir ou cacher le deck de départ de tes coureurs">🂠 Deck</button>
+      <button id="tuto-open" class="deck-tab player-only" aria-controls="tuto"
+              title="Revoir les règles de la course">? Règles</button>
+    </div>
     <aside id="deck-panel" class="deck-panel hidden" aria-label="Deck de départ">
       <div class="deck-head">
         <h2>Deck de départ</h2>
@@ -190,6 +194,63 @@
       <div id="deck-body"></div>
     </aside>
   </main>
+
+  <!-- tuto des règles : chaque joueur le voit (et le valide) avant le premier tour de la course ;
+       les photos des coureurs sont des captures fixes du jeu (img/), les schémas des phases sont posés par app.js (setupTuto) -->
+  <div id="tuto" class="tuto-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tuto-title">
+    <div class="tuto card">
+      <h2 id="tuto-title">Avant le départ : les règles</h2>
+
+      <h3>Ton équipe</h3>
+      <p>Ton équipe a <b>deux coureurs</b>. Chacun a <b>son propre deck</b> de 15 cartes : la valeur d'une carte,
+        c'est le nombre de cases qu'il avancera à la prochaine phase de mouvement.</p>
+      <div class="tuto-decks">
+        <div class="tuto-deck">
+          <div>
+            <div class="deck-title">Deck Rouleur <span class="muted small">· régulier</span></div>
+            <div class="deck-cards" data-values="3,4,5,6,7"></div>
+            <p class="muted small">Des cartes moyennes, solides : pour mener et tenir le rythme.</p>
+          </div>
+          <img class="tuto-pic" src="img/tuto-rouleur.jpg" alt="Le rouleur dans une montée">
+        </div>
+        <div class="tuto-deck">
+          <div>
+            <div class="deck-title">Deck Sprinteur <span class="muted small">· explosif</span></div>
+            <div class="deck-cards" data-values="2,3,4,5,9"></div>
+            <p class="muted small">Surtout des petites cartes, mais trois 9 pour le sprint final.</p>
+          </div>
+          <img class="tuto-pic" src="img/tuto-sprinteur.jpg" alt="Le sprinteur juste avant la ligne d'arrivée">
+        </div>
+      </div>
+      <p class="muted small">Chaque tour, on pioche <b>4 cartes</b> par coureur et on en garde <b>une</b> : elle est jouée,
+        puis retirée du jeu. Les 3 autres vont au <b>recyclage</b> et reviendront quand la pioche sera vide.
+        Le premier coureur à franchir la ligne d'arrivée gagne.</p>
+
+      <h3>Un tour en trois phases</h3>
+      <div class="tuto-phases">
+        <section class="tuto-phase">
+          <h4><span class="tuto-num">1</span>Mouvement</h4>
+          <div class="tuto-fig" data-fig="move"></div>
+          <p>On avance de la valeur de sa carte.</p>
+        </section>
+        <section class="tuto-phase">
+          <h4><span class="tuto-num">2</span>Aspiration</h4>
+          <div class="tuto-fig" data-fig="draft"></div>
+          <p>Une seule case vide devant ? On recolle.</p>
+        </section>
+        <section class="tuto-phase">
+          <h4><span class="tuto-num">3</span>Fatigue</h4>
+          <div class="tuto-fig" data-fig="fatigue"></div>
+          <p>Personne devant ? Une carte Fatigue ajoutée au deck.</p>
+        </section>
+      </div>
+
+      <div class="row space">
+        <span class="muted small">Tu peux revoir ces règles avec l'onglet « ? Règles », sur le bord droit.</span>
+        <button class="primary big" id="tuto-close">C'est parti !</button>
+      </div>
+    </div>
+  </div>
 
   <script src="draw.js"></script>
   <script src="app.js"></script>
