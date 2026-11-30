@@ -29,14 +29,18 @@ const rnd = (seed) => { const x = Math.sin(seed * 91.7 + 47.3) * 43758.5453; ret
 
 const PLACES = {
   "Ile d'Aix": {
-    // la côte de l'île (le parcours est dessus), adoucie ensuite ; la mer tout autour
-    coast: [[-4.2, 28], [-9, 36], [-8, 46], [2, 50], [15, 48], [28, 46], [38, 42], [41, 32], [37, 24], [28, 21.5],
-            [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5], [-5.5, -2.6],
-            [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
-    // les plages : le long de l'arrivée (à l'ouest) et de la grande diagonale (au sud-est)
-    beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [11.5, 13.5], to: [24, 24.5], r: 3 }],
-    // une forêt autour de la boucle du haut
-    forests: [{ at: [28.6, 33.1], r: 7.5 }],
+    // la côte de l'île (le parcours est dessus), adoucie ensuite ; la mer tout autour. Comme la vraie : la côte
+    // ouest presque droite, la pointe au nord, puis, après la montée, la pointe boisée qui file vers l'est
+    coast: [[-4.2, 28], [-5.6, 36], [-5, 43], [-1, 48.5], [4.5, 53], [9, 55.5], [14, 53.5], [21, 50.5], [28, 47],
+            [34, 45], [39, 42.5], [44, 38], [48.5, 33.5], [51, 29.8], [49.5, 26.8], [44, 25], [37, 23.2], [31, 22],
+            [27, 22.6], [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5],
+            [-5.5, -2.6], [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
+    // les plages : la grande plage de l'ouest (le long de l'arrivée), la baie de la grande diagonale, et le sud de
+    // la pointe est (loin de la route, qui est là en haut de la montée)
+    beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [-3.5, 29], to: [-4.6, 38], r: 2.5 },
+              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }, { from: [36, 23.4], to: [47.5, 26.4], r: 2 }],
+    // une forêt autour de la boucle du haut, et le bois de la pointe est
+    forests: [{ at: [28.6, 33.1], r: 7.5 }, { at: [42.5, 31], r: 6 }],
     // un petit village le long de la route, après le départ (et son clocher)
     villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.4, 6.6] }],
     // deux phares proches, blancs en bas et rouges en haut, sur la pointe : l'un a sa lanterne, l'autre un réflecteur rouge
