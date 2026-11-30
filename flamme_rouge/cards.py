@@ -32,9 +32,10 @@ class Card:
         return f"{self.value}F" if self.exhaustion else str(self.value)
 
 
-def starting_deck(kind: str) -> list[Card]:
-    """Paquet de départ (non mélangé) d'un coureur."""
-    return [Card(v) for v in DECK_VALUES[kind] for _ in range(3)]
+def starting_deck(kind: str, extra_series: int = 0) -> list[Card]:
+    """Paquet de départ (non mélangé) d'un coureur : 3 cartes de chaque valeur, plus `extra_series` séries
+    (une carte de chaque valeur) sur un parcours très long."""
+    return [Card(v) for v in DECK_VALUES[kind] for _ in range(3 + extra_series)]
 
 
 def attack_card() -> Card:

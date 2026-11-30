@@ -25,4 +25,13 @@ Ce que le jeu fait là où la règle de la boîte ne dit rien, ou fait autrement
   descente »). Dans tous les autres cas, il prend la carte Fatigue comme d'habitude : parti du plat (même s'il
   finit en descente), avec une carte de 5 ou plus, ou s'il finit sur le plat.
 
+## Paquets
+
+- **Parcours très long** : sur un parcours bien plus long qu'un parcours officiel (68-69 cases de course), chaque
+  coureur reçoit des séries de cartes en plus (une carte de chaque valeur de son paquet par série), pour une course
+  simple ; au Grand Tour, les paquets passent d'une étape à l'autre, sans série en plus. L'Île d'Aix (96 cases) :
+  2 séries, soit 25 cartes par coureur au lieu de 15. En simulation, on y joue alors autant de cartes Fatigue que sur
+  un parcours officiel, et plus personne ne finit à court de cartes. Liste : `EXTRA_SERIES` dans
+  `flamme_rouge/catalog.py`.
+
 Code : `flamme_rouge/game.py` (`_place_riders`, `apply_slipstream`, `coasting`, `exhaustion_riders`).

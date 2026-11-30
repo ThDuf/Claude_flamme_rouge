@@ -178,7 +178,74 @@ function render(state, previousVersion, hadRace) {
     if (state.race.scene) session.scene = { id: state.race.scene_id, data: state.race.scene };
     show("race");
     renderRace(state, previousVersion, hadRace);
+    maybeShowTuto(state);
   }
+}
+
+// ------------------------------------------------------------------ tuto des règles
+
+// Chaque joueur voit les règles au premier tour d'une course (pour un Tour : à la première étape seulement),
+// une fois par course et par navigateur ; il les referme lui-même, et peut les revoir avec « ? Règles ».
+function tutoKey(state) {
+  return "fr-tuto-" + session.code + "-" + state.race.scene_id;
+}
+
+function maybeShowTuto(state) {
+  const race = state.race;
+  if (session.watch || !state.me.teams.length || race.finished || race.turn !== 1) return;
+  if (race.tour && race.tour.stage > 1) return;
+  if (load(tutoKey(state))) return;
+  store(tutoKey(state), "1");
+  openTuto();
+}
+
+function openTuto() {
+  $("tuto").classList.remove("hidden");
+  $("tuto-close").focus();
+}
+
+function closeTuto() {
+  $("tuto").classList.add("hidden");
+}
+
+// schéma d'une phase : une rangée de cases, des jetons (moi = accent, les autres en gris) et une flèche
+function figSvg(fig) {
+  const W = 30, Y = 34, N = 7, x = (i) => 6 + i * W + W / 2;
+  let body = "";
+  for (let i = 0; i < N; i++) {
+    body += `<rect x="${6 + i * W + 1}" y="${Y - 13}" width="${W - 2}" height="26" rx="3" fill="var(--panel)" stroke="var(--border)"/>`;
+  }
+  const token = (i, me) =>
+    `<circle cx="${x(i)}" cy="${Y}" r="9" fill="${me ? "currentColor" : "var(--faint)"}" stroke="var(--bg)" stroke-width="2"/>`;
+  const ghost = (i) => `<circle cx="${x(i)}" cy="${Y}" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>`;
+  const arrow = (a, b) => `<path d="M${x(a)} ${Y - 12} Q${(x(a) + x(b)) / 2} ${Y - 30 - (b - a) * 2} ${x(b)} ${Y - 14}"
+    fill="none" stroke="var(--text)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#tuto-head-${fig})"/>`;
+  const card = (cx, label, fatigue) => `<g transform="translate(${cx - 10} 54)"><rect width="20" height="27" rx="3"
+    fill="${fatigue ? "#94a3b8" : "#f8fafc"}"/><text x="10" y="20" text-anchor="middle" font-size="16" font-weight="800"
+    fill="#0f172a">${label}</text></g>`;
+  if (fig === "move") body += token(0, true) + ghost(5) + arrow(0, 5) + card(x(0), "5");
+  if (fig === "draft") body += token(1, true) + ghost(2) + token(3, false) + token(4, false) + arrow(1, 2);
+  if (fig === "fatigue") body += token(2, false) + token(3, true) +
+    `<text x="${x(4)}" y="${Y + 4}" text-anchor="middle" font-size="9" fill="var(--faint)">vide</text>` +
+    `<text x="${x(3) - 20}" y="73" font-size="16" font-weight="800" fill="var(--text)">+</text>` + card(x(3), "2", true);
+  return `<svg viewBox="0 0 ${12 + N * W} 84" aria-hidden="true"><defs><marker id="tuto-head-${fig}" viewBox="0 0 10 10"
+    refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"
+    fill="var(--text)"/></marker></defs>${body}</svg>`;
+}
+
+function setupTuto() {
+  const tuto = $("tuto");
+  for (const box of tuto.querySelectorAll("[data-values]")) {
+    for (const v of box.dataset.values.split(",")) {
+      box.append(el("div", { class: "mini-wrap" }, el("div", { class: "mini" }, v), el("span", { class: "mini-count" }, "×3")));
+    }
+  }
+  for (const fig of tuto.querySelectorAll("[data-fig]")) fig.innerHTML = figSvg(fig.dataset.fig);
+  $("tuto-close").addEventListener("click", closeTuto);
+  $("tuto-open").addEventListener("click", openTuto);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !tuto.classList.contains("hidden")) closeTuto();
+  });
 }
 
 // ------------------------------------------------------------------ salon
@@ -1330,6 +1397,7 @@ async function start() {
   $("deck-tab").addEventListener("click", () => setDeckOpen(!session.deckOpen));
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1");
+  setupTuto();
   for (const b of $("camera").querySelectorAll("button")) {
     b.addEventListener("click", () => {
       session.camera = b.dataset.camera;

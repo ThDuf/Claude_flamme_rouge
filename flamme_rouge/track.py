@@ -70,6 +70,7 @@ class Track:
         straights: Optional[Sequence[tuple[int, int]]] = None,
         lanes: Optional[Sequence[int]] = None,
         surface: Optional[Sequence[str]] = None,
+        extra_series: int = 0,
     ):
         if not layout or any(c not in (NORMAL, ASCENT, DESCENT) for c in layout):
             raise ValueError("Un parcours ne contient que '.', 'A' et 'D' (et n'est pas vide).")
@@ -85,6 +86,9 @@ class Track:
         self.layout = layout
         self.angles = angles + (0.0,) * (len(layout) - len(angles))
         self.start = start  # nombre de cases de la grille de départ (derrière la ligne de départ)
+        # parcours très long : chaque coureur reçoit en plus `extra_series` séries de cartes (une carte de chaque
+        # valeur de son paquet) pour une course simple ; voir catalog.EXTRA_SERIES
+        self.extra_series = extra_series
         # lignes droites (hors départ et arrivée), quand le parcours est fait de tuiles : [(première case, fin)]
         self.straights = None if straights is None else tuple(tuple(s) for s in straights)
         lanes = tuple(lanes or ())

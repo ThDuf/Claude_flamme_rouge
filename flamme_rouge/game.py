@@ -105,7 +105,9 @@ class Game:
                 if kind_of_team == TEAM_PELOTON:  # deux rouleurs, un seul paquet (ci-dessous)
                     rider = Rider(team=team, kind=ROULEUR, label=f"{team + 1}P{1 if kind == ROULEUR else 2}")
                 else:
-                    deck = starting_deck(kind)
+                    # parcours très long (course simple seulement : au Grand Tour, les paquets passent d'une étape
+                    # à l'autre)
+                    deck = starting_deck(kind, 0 if tour else self.track.extra_series)
                     if kind_of_team == TEAM_MUSCLE and kind == SPRINTEUR:
                         deck.append(muscle_card())
                     rider = Rider(team=team, kind=kind, draw_pile=deck)
