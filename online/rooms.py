@@ -661,6 +661,7 @@ class Room:
             "size": [BOARD_W, MAP_H, PROFILE_H],
             "tour": self._tour_race_info(),
             "scene_id": f"course:{self.scene_id}",
+            "simple_menu": self.simple_menu,  # menu simple : la course aussi, en 3D seulement
             **shared,
         }
 

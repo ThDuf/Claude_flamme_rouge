@@ -514,5 +514,7 @@ def test_the_simple_menu_link_only_sets_the_number_of_teams(monkeypatch):
                       {"teams": 5}):
         with pytest.raises(OnlineError):  # tout le reste : non
             call(api, "/api/settings", code=code, token=token, **forbidden)
+    call(api, "/api/start", code=code, token=token)
+    assert call(api, "/api/state", "GET", code=code, token=token)["race"]["simple_menu"] is True  # course en 3D
     plain = call(api, "/api/create", name="Bob")  # une partie ordinaire n'a pas le menu simple
     assert call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]["simple_menu"] is False

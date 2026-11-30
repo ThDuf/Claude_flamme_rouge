@@ -108,6 +108,18 @@ async function onCreate() {
   } catch (e) { showError("home-error", e); }
 }
 
+// un lien secret mène droit au salon : la partie se crée tout de suite, au dernier nom utilisé (sinon « Hôte »)
+async function createFromSecret(secret) {
+  const name = load("fr-name") || "Hôte";
+  try {
+    const r = await api("/api/create", { name, secret });
+    enter(r.code, r.token);
+  } catch (e) {
+    show("home");
+    showError("home-error", e);
+  }
+}
+
 async function onJoin() {
   showError("home-error", null);
   const name = $("name").value.trim();
@@ -891,6 +903,8 @@ function drawBoard() {
   if (session.anim || replayActive(race)) paint($("map"), (session.anim ? session.anim.race : race).map_base, w, h);
   else paint($("map"), podium ? race.podium : race.map, w, h);
   $("map3d").classList.toggle("hidden", !show3d());
+  // menu simple : jamais la carte 2D (rien tant que la 3D charge), sauf pour le podium, dessiné sur elle
+  $("map").style.visibility = race.simple_menu && !podium ? "hidden" : "";
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
   paint($("profile"), replayActive(race) && race.profile_base ? race.profile_base : race.profile, w, ph);
 }
@@ -1065,6 +1079,8 @@ function frame(now) {
 
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
+  $("race").classList.toggle("simple-menu", !!race.simple_menu);
+  if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
   $("turn").textContent = race.finished ? "ARRIVÉE" : `TOUR ${race.turn}`;
   $("phase-title").textContent = race.title;
@@ -1364,6 +1380,7 @@ async function start() {
   const code = params.get("code");
   if (code && params.get("watch")) { startWatching(code.toUpperCase()); return; }
   for (const b of document.querySelectorAll(".shared-screen")) b.addEventListener("click", openSharedScreen);
+  if (!code && params.get("secret")) { createFromSecret(params.get("secret")); return; }
   if (code) {
     $("code").value = code.toUpperCase();
     const token = load("fr-session-" + code.toUpperCase());

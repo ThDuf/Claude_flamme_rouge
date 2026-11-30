@@ -81,7 +81,11 @@ le choisir. Après la création, l'adresse ne montre plus que le code de la part
 
 Un parcours caché peut aussi avoir un second lien, celui du **menu simple** : le salon n'affiche que le nom du
 parcours, sa vue 3D (d'emblée, sans toucher au réglage du navigateur) et le nombre d'équipes (2 à 4) ; ni choix du
-parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse aussi ces réglages).
+parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse aussi ces réglages). La course
+reste en 3D : jamais la carte 2D (rien tant que la 3D charge), pas de bouton « Vue 3D ».
+
+Un lien secret mène droit au salon : la partie se crée dès l'ouverture de la page, au dernier nom utilisé sur ce
+navigateur (sinon « Hôte »), sans passer par l'accueil.
 
 Le fichier du parcours est dans `online/parcours_caches/` ; `HIDDEN_SECRETS` (`online/rooms.py`) associe
 l'empreinte SHA-256 du mot au nom du fichier et au menu (simple ou non). Le mot lui-même n'est jamais dans le dépôt. Pour changer de mot :
