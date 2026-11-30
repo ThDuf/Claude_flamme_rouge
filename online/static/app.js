@@ -108,6 +108,18 @@ async function onCreate() {
   } catch (e) { showError("home-error", e); }
 }
 
+// un lien secret mène droit au salon : la partie se crée tout de suite, au dernier nom utilisé (sinon « Hôte »)
+async function createFromSecret(secret) {
+  const name = load("fr-name") || "Hôte";
+  try {
+    const r = await api("/api/create", { name, secret });
+    enter(r.code, r.token);
+  } catch (e) {
+    show("home");
+    showError("home-error", e);
+  }
+}
+
 async function onJoin() {
   showError("home-error", null);
   const name = $("name").value.trim();
@@ -250,9 +262,22 @@ function setupTuto() {
 
 // ------------------------------------------------------------------ salon
 
+// le menu simple d'un parcours caché : la vue 3D d'emblée (sans changer le réglage enregistré du navigateur)
+function forceIso() {
+  if (session.iso) return;
+  session.iso = true;
+  paintIsoButton();
+  load3d();
+  session.version = 0; // on redemande l'état : la route 3D part avec lui
+}
+
 function renderLobby(state) {
   const lobby = state.lobby;
   const host = state.me.host;
+  $("lobby").classList.toggle("simple-menu", !!lobby.simple_menu);
+  $("parcours-title").textContent = lobby.simple_menu ? lobby.parcours_label : "Parcours";
+  if (lobby.simple_menu) forceIso();
+  for (const opt of $("teams").options) opt.hidden = !!lobby.max_teams && Number(opt.value) > lobby.max_teams;
   $("subtitle").textContent = "Salon";
   $("lobby-code").textContent = state.code;
   $("share").value = location.origin + location.pathname + "?code=" + state.code;
@@ -284,7 +309,7 @@ function renderLobby(state) {
         el("button", { onclick: () => seatAction(null) }, "Quitter"));
     }
     if (host) {
-      const select = el("select", { onchange: (ev) => changeSeat(seat.team, ev.target.value) });
+      const select = el("select", { class: "seat-kind", onchange: (ev) => changeSeat(seat.team, ev.target.value) });
       const kinds = ["joueur", "ia"].concat(lobby.extensions.includes("peloton") ? ["peloton", "muscle"] : []);
       for (const k of kinds) {
         const opt = el("option", { value: k }, session.info.seat_kinds[k]);
@@ -306,8 +331,8 @@ function renderLobby(state) {
             lobby.tour_stages.map((s) => s.label).join(", ") +
             (lobby.rest_after ? ` (repos après l'étape ${lobby.rest_after})` : "") + " · " :
             `${lobby.parcours_label} · `) +
-    `${lobby.teams} équipes · ` +
-    (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base") +
+    `${lobby.teams} équipes` + (lobby.simple_menu ? "" : " · " +
+    (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base")) +
     (lobby.breakaway_available && lobby.breakaway ? " · variante Échappée" : "") +
     " — l'hôte règle la partie.";
   if (host) {
@@ -945,6 +970,8 @@ function drawBoard() {
   if (session.anim || replayActive(race)) paint($("map"), (session.anim ? session.anim.race : race).map_base, w, h);
   else paint($("map"), podium ? race.podium : race.map, w, h);
   $("map3d").classList.toggle("hidden", !show3d());
+  // menu simple : jamais la carte 2D (rien tant que la 3D charge), sauf pour le podium, dessiné sur elle
+  $("map").style.visibility = race.simple_menu && !podium ? "hidden" : "";
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
   paint($("profile"), replayActive(race) && race.profile_base ? race.profile_base : race.profile, w, ph);
 }
@@ -1119,6 +1146,8 @@ function frame(now) {
 
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
+  $("race").classList.toggle("simple-menu", !!race.simple_menu);
+  if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
   $("turn").textContent = race.finished ? "ARRIVÉE" : `TOUR ${race.turn}`;
   $("phase-title").textContent = race.title;
@@ -1419,6 +1448,7 @@ async function start() {
   const code = params.get("code");
   if (code && params.get("watch")) { startWatching(code.toUpperCase()); return; }
   for (const b of document.querySelectorAll(".shared-screen")) b.addEventListener("click", openSharedScreen);
+  if (!code && params.get("secret")) { createFromSecret(params.get("secret")); return; }
   if (code) {
     $("code").value = code.toUpperCase();
     const token = load("fr-session-" + code.toUpperCase());

@@ -94,22 +94,31 @@ class Player:
 
 # Les parcours cachés : absents de la liste, ils ne s'ouvrent qu'avec un lien secret (…/?secret=MOT), qui crée une
 # partie où le parcours est déjà choisi (et que seul ce salon voit). Le dépôt ne garde que l'empreinte SHA-256 du
-# mot, jamais le mot lui-même : empreinte -> nom du fichier (sans .json) dans online/parcours_caches.
+# mot, jamais le mot lui-même : empreinte -> (nom du fichier sans .json dans online/parcours_caches, menu simple).
+# Menu simple : le salon ne règle que le nombre d'équipes (ni parcours, ni Grand Tour, ni extensions), en vue 3D.
 HIDDEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parcours_caches")
 HIDDEN_SECRETS = {
-    "d9a00ec933c83efd05618afb188aaa180f12c731d8ae4384dec4a749dae01a3c": "Ile d'Aix",
+    "d9a00ec933c83efd05618afb188aaa180f12c731d8ae4384dec4a749dae01a3c": ("Ile d'Aix", False),
+    "acf2cdfca0b6bddaf9fd825aa6f05503e74610d198ffa4c8f6142696da81e591": ("Ile d'Aix", True),
 }
 GROUP_HIDDEN = "Parcours secret"
 
 
-def hidden_choice(secret) -> Optional[Choice]:
-    """Le parcours caché que ce mot secret ouvre, ou None (mot vide ou inconnu : rien ne le signale)."""
+SIMPLE_MAX_TEAMS = 4  # menu simple : le jeu de base, de 2 à 4 équipes
+
+
+def hidden_choice(secret) -> tuple[Optional[Choice], bool]:
+    """Le parcours caché que ce mot secret ouvre et s'il vient avec le menu simple ; (None, False) pour un mot vide
+    ou inconnu (rien ne le signale)."""
     word = str(secret or "").strip()
-    name = HIDDEN_SECRETS.get(hashlib.sha256(word.encode("utf-8")).hexdigest()) if word else None
-    if name is None:
-        return None
+    found = HIDDEN_SECRETS.get(hashlib.sha256(word.encode("utf-8")).hexdigest()) if word else None
+    if found is None:
+        return None, False
+    name, simple = found
     c = choice_from_file(os.path.join(HIDDEN_DIR, name + ".json"))
-    return Choice(f"secret:{name}", c.label, GROUP_HIDDEN, c.track, c.tiles) if c.playable else None
+    if not c.playable:
+        return None, False
+    return Choice(f"secret:{name}", c.label, GROUP_HIDDEN, c.track, c.tiles), simple
 
 
 def online_choices(parcours_dir: Optional[str] = None) -> list[Choice]:
@@ -162,6 +171,7 @@ class Room:
     code: str
     choices: list[Choice]
     hidden: list[Choice] = field(default_factory=list)  # parcours cachés ouverts par un lien secret (ce salon seul)
+    simple_menu: bool = False  # menu simple (lien secret) : seulement le nombre d'équipes
     players: dict[str, Player] = field(default_factory=dict)
     host: Optional[str] = None  # jeton de l'hôte
     parcours: str = ""
@@ -294,6 +304,11 @@ class Room:
         de l'étape suivie d'un jour de repos (0 : pas de repos)."""
         self._require_host(player)
         self._require_lobby()
+        if self.simple_menu:  # menu simple : rien d'autre que le nombre d'équipes (et les places)
+            if any(v is not None for v in (parcours, extensions, breakaway, mode, tour_stages, rest_after)):
+                raise OnlineError("Dans ce salon, on ne choisit que le nombre d'équipes.")
+            if teams is not None and not 2 <= int(teams) <= SIMPLE_MAX_TEAMS:
+                raise OnlineError(f"Dans ce salon, on joue de 2 à {SIMPLE_MAX_TEAMS} équipes.")
         if breakaway is not None:
             self.breakaway = bool(breakaway)
         if mode is not None:
@@ -534,6 +549,8 @@ class Room:
             # les parcours cachés de ce salon, à ajouter à sa liste (les autres salons ne les voient pas)
             "hidden_parcours": [{"key": c.key, "label": c.label, "group": c.group, "details": c.details}
                                 for c in self.hidden],
+            "simple_menu": self.simple_menu,  # le navigateur cache tout sauf le nombre d'équipes, et passe en 3D
+            "max_teams": SIMPLE_MAX_TEAMS if self.simple_menu else None,
         }
 
     def _race_state(self, player: Player, camera: str, view: Optional[tuple] = None, iso=None) -> dict:
@@ -644,6 +661,7 @@ class Room:
             "size": [BOARD_W, MAP_H, PROFILE_H],
             "tour": self._tour_race_info(),
             "scene_id": f"course:{self.scene_id}",
+            "simple_menu": self.simple_menu,  # menu simple : la course aussi, en 3D seulement
             **shared,
         }
 
@@ -767,8 +785,8 @@ class Lobby:
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
             while code in self.rooms:
                 code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
-            hidden = hidden_choice(secret)
-            room = Room(code, self.choices(), hidden=[hidden] if hidden else [])
+            hidden, simple = hidden_choice(secret)
+            room = Room(code, self.choices(), hidden=[hidden] if hidden else [], simple_menu=simple)
             self.rooms[code] = room
         with room.lock:
             player = room.join(name)

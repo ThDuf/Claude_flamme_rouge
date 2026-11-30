@@ -72,6 +72,11 @@ button.big { padding: 12px 24px; font-size: 17px; }
 canvas { display: block; width: 100%; height: auto; }
 #preview, #preview-profile { margin-top: 10px; border-radius: 6px; }
 .preview-tools { margin-top: 10px; }
+/* menu simple (lien secret d'un parcours caché) : seulement le nombre d'équipes, le parcours en 3D */
+#lobby.simple-menu :is(#mode, #parcours, #extensions, #breakaway-row, #tour-settings, .host-only-link,
+  .preview-tools, .seat-kind) { display: none !important; }
+#lobby.simple-menu #preview { visibility: hidden; } /* jamais la carte 2D : rien tant que la 3D charge */
+#race.simple-menu #iso { display: none; } /* la course reste en 3D */
 .preview-layer #preview3d { top: 10px; border-radius: 6px; } /* sous la marge du canvas */
 
 .race-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
