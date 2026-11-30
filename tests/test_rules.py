@@ -311,3 +311,18 @@ def test_a_small_card_ending_on_the_flat_still_tires():
     g = make("D" + "." * 19, {"0r": 0})
     move(g, {"0r": 2})  # le minimum de 5 vaut au départ de la descente ; il finit sur le plat
     assert g.track.kind(rider(g, "0r").position) == "." and rider(g, "0r") in g.exhaustion_riders()
+
+
+def test_coasting_needs_a_descent_start():
+    # plat en 0, descente en 1-10 : avec un 3, il finit en descente (case 3) mais n'était pas dans la descente
+    g = make("." + "D" * 10 + "." * 10, {"0r": 0})
+    move(g, {"0r": 3})
+    assert g.track.kind(rider(g, "0r").position) == "D" and rider(g, "0r") in g.exhaustion_riders()
+
+
+def test_an_exhaustion_card_downhill_coasts_too():
+    g = make("D" * 10 + "." * 10, {"0r": 0})
+    played = {r: Card(0) for r in g.riders}
+    played[rider(g, "0r")] = exhaustion_card()  # vaut 2 : une petite carte
+    g.movement_phase(played)
+    assert rider(g, "0r").position == 5 and rider(g, "0r") not in g.exhaustion_riders()

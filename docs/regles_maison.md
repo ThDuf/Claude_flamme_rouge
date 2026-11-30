@@ -19,9 +19,10 @@ Ce que le jeu fait là où la règle de la boîte ne dit rien, ou fait autrement
 
 ## Fatigue
 
-- **Roue libre en descente** : un coureur qui finit son mouvement sur une case de descente, après avoir joué une
-  carte de 2, 3 ou 4, ne prend pas de carte Fatigue, même seul devant : il s'est laissé rouler. Le journal l'écrit
-  (« en roue libre dans la descente »). Avec une carte de 5 ou plus, ou s'il finit sur le plat, il prend la carte
-  Fatigue comme d'habitude.
+- **Roue libre en descente** : un coureur qui part d'une case de descente, joue une carte de 2, 3 ou 4 (une carte
+  Fatigue ou une carte Attaque qui vaut 2 compte aussi) et finit son mouvement sur une case de descente ne prend
+  pas de carte Fatigue, même seul devant : il s'est laissé rouler. Le journal l'écrit (« en roue libre dans la
+  descente »). Dans tous les autres cas, il prend la carte Fatigue comme d'habitude : parti du plat (même s'il
+  finit en descente), avec une carte de 5 ou plus, ou s'il finit sur le plat.
 
 Code : `flamme_rouge/game.py` (`_place_riders`, `apply_slipstream`, `coasting`, `exhaustion_riders`).

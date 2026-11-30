@@ -502,10 +502,13 @@ class Game:
                 and not (self.tour and r.position >= len(self.track))]  # Grand Tour : pas pour les arrivés
 
     def coasting(self, rider: Rider) -> bool:
-        """En roue libre (variante maison) : le coureur a fini son mouvement en descente avec une petite carte
-        (2 à 4) ; il s'est laissé rouler, il ne prend pas de carte Fatigue même seul devant."""
+        """En roue libre (variante maison) : le coureur est parti d'une case de descente, a joué une petite carte
+        (2 à 4, carte Fatigue et carte Attaque à 2 comprises) et a fini son mouvement en descente ; il s'est laissé
+        rouler, il ne prend pas de carte Fatigue même seul devant. Aucun autre cas."""
         value = self.last_values.get(rider)
-        return self.track.kind(rider.position) == DESCENT and value is not None and value in COASTING_VALUES
+        start = self.turn_start.get(rider, rider.position)
+        return (self.track.kind(start) == DESCENT and self.track.kind(rider.position) == DESCENT
+                and value is not None and value in COASTING_VALUES)
 
     def exhaustion_riders(self) -> list[Rider]:
         """Les coureurs qui prendront une carte Fatigue : le vent de face, sauf ceux en roue libre en descente."""
