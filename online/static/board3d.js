@@ -496,26 +496,48 @@ class Road {
     const cliff = new THREE.Color(CLIFF);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;
+    // une paroi sous la chaussée, du bord (p0, ha) au bord (p1, hb) : la bordure fine, plus profonde là où le terrain
+    // est plus bas (jamais de route en l'air) ; son pied descend sous le point de terrain le plus bas alentour, pour
+    // qu'aucun creux du terrain entre deux points ne laisse voir le dessous de la route
+    const foot = (p, h) => {
+      let low = Infinity;
+      for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        low = Math.min(low, this.terrain.at(p[0] + dx * TERRAIN_STEP, -p[1] + dz * TERRAIN_STEP));
+      }
+      return Math.min(h - ROAD_BORDER, low - 0.05);
+    };
+    const wallQuad = (p0, ha, p1, hb, wall) => {
+      const fa = foot(p0, ha), fb = foot(p1, hb);
+      const a = v(...p0, ha), b = v(...p1, hb), a0 = v(...p0, fa), b0 = v(...p1, fb);
+      walls.push(...a, ...a0, ...b0, ...a, ...b0, ...b);
+      // la bordure garde la couleur de la route ; une paroi plus haute (une falaise) est en terre
+      const ground = (q) => this.terrain.at(q[0], -q[1]);
+      const deep = Math.max(ha - ground(p0), hb - ground(p1)) > ROAD_BORDER * 2;
+      const c = deep ? cliff : wall;
+      for (let t = 0; t < 6; t++) wallColors.push(c.r, c.g, c.b);
+    };
+    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
+    const last = this.squares.length - 1;
     this.squares.forEach((sq, s) => {
       const { left, right } = this.paths(s), m = left.length;
       const fill = new THREE.Color(sq.fill), wall = shade(sq.fill, WALL_SHADE);
+      // la route est une boîte fermée : une paroi au départ et au bout de la route, et là où la largeur change
+      // entre deux cases (sinon on verrait l'intérieur de la route par le trou)
+      const hb = this.heightAt(s, 0, m), hf = this.heightAt(s, m - 1, m);
+      if (s === 0) wallQuad(left[0], hb, right[0], hb, wall);
+      if (s === last) wallQuad(left[m - 1], hf, right[m - 1], hf, wall);
+      if (s > 0) {
+        const prev = this.paths(s - 1), pl = prev.left[prev.left.length - 1], pr = prev.right[prev.right.length - 1];
+        if (!same(pl, left[0])) wallQuad(pl, hb, left[0], hb, wall);
+        if (!same(pr, right[0])) wallQuad(pr, hb, right[0], hb, wall);
+      }
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m), h1 = this.heightAt(s, k + 1, m);
         const l0 = v(...left[k], h0), r0 = v(...right[k], h0), l1 = v(...left[k + 1], h1), r1 = v(...right[k + 1], h1);
         top.push(...r0, ...l0, ...l1, ...r0, ...l1, ...r1);
         for (let t = 0; t < 6; t++) topColors.push(fill.r, fill.g, fill.b);
-        { // la bordure fine sous la chaussée ; plus profonde là où le terrain est plus bas (jamais de route en l'air)
-          const foot = (p, h) => Math.min(h - ROAD_BORDER, this.terrain.at(p[0], -p[1]) - 0.03);
-          for (const [p0, ha, p1, hb] of [[left[k], h0, left[k + 1], h1], [right[k], h0, right[k + 1], h1]]) {
-            const fa = foot(p0, ha), fb = foot(p1, hb);
-            const a = v(...p0, ha), b = v(...p1, hb), a0 = v(...p0, fa), b0 = v(...p1, fb);
-            walls.push(...a, ...a0, ...b0, ...a, ...b0, ...b);
-            // la bordure garde la couleur de la route ; une paroi plus haute est en terre
-            const deep = Math.max(ha - fa, hb - fb) > ROAD_BORDER * 2;
-            const c = deep ? cliff : wall;
-            for (let t = 0; t < 6; t++) wallColors.push(c.r, c.g, c.b);
-          }
-        }
+        wallQuad(left[k], h0, left[k + 1], h1, wall);
+        wallQuad(right[k], h0, right[k + 1], h1, wall);
         // bords blancs de la route
         edges.push(...v(...left[k], h0 + LINE_LIFT), ...v(...left[k + 1], h1 + LINE_LIFT));
         edges.push(...v(...right[k], h0 + LINE_LIFT), ...v(...right[k + 1], h1 + LINE_LIFT));
