@@ -183,9 +183,22 @@ function render(state, previousVersion, hadRace) {
 
 // ------------------------------------------------------------------ salon
 
+// le menu simple d'un parcours caché : la vue 3D d'emblée (sans changer le réglage enregistré du navigateur)
+function forceIso() {
+  if (session.iso) return;
+  session.iso = true;
+  paintIsoButton();
+  load3d();
+  session.version = 0; // on redemande l'état : la route 3D part avec lui
+}
+
 function renderLobby(state) {
   const lobby = state.lobby;
   const host = state.me.host;
+  $("lobby").classList.toggle("simple-menu", !!lobby.simple_menu);
+  $("parcours-title").textContent = lobby.simple_menu ? lobby.parcours_label : "Parcours";
+  if (lobby.simple_menu) forceIso();
+  for (const opt of $("teams").options) opt.hidden = !!lobby.max_teams && Number(opt.value) > lobby.max_teams;
   $("subtitle").textContent = "Salon";
   $("lobby-code").textContent = state.code;
   $("share").value = location.origin + location.pathname + "?code=" + state.code;
@@ -217,7 +230,7 @@ function renderLobby(state) {
         el("button", { onclick: () => seatAction(null) }, "Quitter"));
     }
     if (host) {
-      const select = el("select", { onchange: (ev) => changeSeat(seat.team, ev.target.value) });
+      const select = el("select", { class: "seat-kind", onchange: (ev) => changeSeat(seat.team, ev.target.value) });
       const kinds = ["joueur", "ia"].concat(lobby.extensions.includes("peloton") ? ["peloton", "muscle"] : []);
       for (const k of kinds) {
         const opt = el("option", { value: k }, session.info.seat_kinds[k]);
@@ -239,8 +252,8 @@ function renderLobby(state) {
             lobby.tour_stages.map((s) => s.label).join(", ") +
             (lobby.rest_after ? ` (repos après l'étape ${lobby.rest_after})` : "") + " · " :
             `${lobby.parcours_label} · `) +
-    `${lobby.teams} équipes · ` +
-    (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base") +
+    `${lobby.teams} équipes` + (lobby.simple_menu ? "" : " · " +
+    (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base")) +
     (lobby.breakaway_available && lobby.breakaway ? " · variante Échappée" : "") +
     " — l'hôte règle la partie.";
   if (host) {

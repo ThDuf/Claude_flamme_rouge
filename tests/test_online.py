@@ -472,11 +472,11 @@ def test_a_hidden_course_opens_only_with_its_secret_link(monkeypatch):
     from online import rooms
 
     # un mot de test (le vrai mot n'est jamais dans le dépôt, seulement son empreinte)
-    monkeypatch.setitem(rooms.HIDDEN_SECRETS, hashlib.sha256(b"mot-de-test").hexdigest(), "Ile d'Aix")
+    monkeypatch.setitem(rooms.HIDDEN_SECRETS, hashlib.sha256(b"mot-de-test").hexdigest(), ("Ile d'Aix", False))
     api = Api()
     info = call(api, "/api/info", "GET")
     assert all(not p["key"].startswith("secret:") for p in info["parcours"])  # absent de la liste
-    assert not any(h.endswith(".json") for h in rooms.HIDDEN_SECRETS.values())
+    assert not any(name.endswith(".json") for name, _ in rooms.HIDDEN_SECRETS.values())
 
     plain = call(api, "/api/create", name="Alice", secret="mauvais mot")  # mot inconnu : une partie ordinaire
     lobby = call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]
@@ -495,3 +495,24 @@ def test_a_hidden_course_opens_only_with_its_secret_link(monkeypatch):
     call(api, "/api/start", code=host["code"], token=host["token"])
     race = call(api, "/api/state", "GET", code=host["code"], token=host["token"], scene="-")["race"]
     assert race["scene"]["name"] == "Ile d'Aix" and race["scene"]["n"] == 101
+
+
+def test_the_simple_menu_link_only_sets_the_number_of_teams(monkeypatch):
+    import hashlib
+
+    from online import rooms
+
+    monkeypatch.setitem(rooms.HIDDEN_SECRETS, hashlib.sha256(b"menu-de-test").hexdigest(), ("Ile d'Aix", True))
+    api = Api()
+    host = call(api, "/api/create", name="Alice", secret="menu-de-test")
+    code, token = host["code"], host["token"]
+    lobby = call(api, "/api/state", "GET", code=code, token=token)["lobby"]
+    assert lobby["simple_menu"] is True and lobby["max_teams"] == 4 and lobby["parcours"] == "secret:Ile d'Aix"
+    call(api, "/api/settings", code=code, token=token, teams=3)  # le nombre d'équipes : oui
+    assert call(api, "/api/state", "GET", code=code, token=token)["lobby"]["teams"] == 3
+    for forbidden in ({"parcours": "officiel:Avenue Corso Paseo"}, {"extensions": ["meteo"]}, {"mode": "tour"},
+                      {"teams": 5}):
+        with pytest.raises(OnlineError):  # tout le reste : non
+            call(api, "/api/settings", code=code, token=token, **forbidden)
+    plain = call(api, "/api/create", name="Bob")  # une partie ordinaire n'a pas le menu simple
+    assert call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]["simple_menu"] is False
