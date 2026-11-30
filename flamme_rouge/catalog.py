@@ -17,6 +17,11 @@ GROUP_OFFICIAL = "Parcours officiels"
 GROUP_PELOTON = "Extension Peloton"
 GROUP_MINE = "Mes parcours"
 
+# Les parcours bien plus longs qu'un parcours officiel (68-69 cases de course) : nombre de séries de cartes
+# (une carte de chaque valeur) ajoutées au paquet de chaque coureur, pour qu'on ne finisse pas à court de cartes.
+# L'Île d'Aix (96 cases) : avec 2 séries, en simulation, autant de cartes Fatigue jouées que sur un officiel.
+EXTRA_SERIES = {"Ile d'Aix": 2}
+
 MAX_SAVED_FILES = 12  # le menu ne liste que les plus récents ; « Ouvrir un fichier » donne accès aux autres
 
 
@@ -46,7 +51,9 @@ def choice_from_tiles(key: str, label: str, group: str, tiles: Sequence[Tile]) -
     errors = [issue.text for issue in validate(tiles) if issue.level == ERROR]
     if errors:
         return Choice(key, label, group, tiles=tuple(tiles), problem=" ".join(errors))
-    return Choice(key, label, group, plan_to_track(tiles), tuple(tiles))
+    track = plan_to_track(tiles)
+    track.extra_series = EXTRA_SERIES.get(label, 0)
+    return Choice(key, label, group, track, tuple(tiles))
 
 
 def choice_from_file(path: str) -> Choice:

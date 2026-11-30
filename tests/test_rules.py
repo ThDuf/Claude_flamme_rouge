@@ -326,3 +326,17 @@ def test_an_exhaustion_card_downhill_coasts_too():
     played[rider(g, "0r")] = exhaustion_card()  # vaut 2 : une petite carte
     g.movement_phase(played)
     assert rider(g, "0r").position == 5 and rider(g, "0r") not in g.exhaustion_riders()
+
+
+def test_a_very_long_course_gives_two_more_series_of_cards():
+    from flamme_rouge.catalog import EXTRA_SERIES
+
+    track = Track("." * 120, start=4, extra_series=2)
+    g = Game(track, num_teams=2, seed=1)
+    for r in g.riders:  # 3 + 2 = 5 cartes de chaque valeur : 25 cartes
+        values = sorted(c.value for c in r.draw_pile)
+        assert len(values) == 25 and all(values.count(v) == 5 for v in set(values))
+    # Grand Tour : les paquets passent d'une étape à l'autre, pas de séries en plus
+    assert all(len(r.draw_pile) == 15 for r in Game(track, num_teams=2, seed=1, tour=True).riders)
+    assert EXTRA_SERIES["Ile d'Aix"] == 2
+    assert all(len(r.draw_pile) == 15 for r in Game(Track("." * 70, start=4), num_teams=2, seed=1).riders)
