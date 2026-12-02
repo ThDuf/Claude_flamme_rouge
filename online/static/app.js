@@ -15,7 +15,7 @@ const DESKTOP = window.matchMedia("(min-width: 1000px)"); // ordinateur (comme d
 const session = { code: null, token: null, version: 0, camera: "", showPodium: true, info: null, state: null,
                   anim: null, playedAnim: null, animate: true,
                   view: null, // cadrage libre [échelle, x, y] (molette, ＋/－, glisser) ; null = caméra
-                  iso: false, // vue 3D (option, board3d.js) : la route arrive une fois par course (scene)
+                  iso: true, // vue 3D (par défaut, board3d.js) : la route arrive une fois par course (scene)
                   scene: null, // {id, data} : la route 3D reçue du serveur (parcours du salon ou course)
                   board3d: null, previewBoard: null, // les vues Three.js de la course et du salon, une fois chargées
                   replay: { t: 0, playing: false, last: 0 }, // revoir la course : position dans l'historique
@@ -1016,7 +1016,7 @@ function riderList(race, positions, drafting = false, tired = null) {
 }
 
 let loading3d = null;
-function load3d() { // Three.js (vendor/) : chargé seulement quand on choisit la vue 3D
+function load3d() { // Three.js (vendor/) : chargé seulement pour la vue 3D
   if (!loading3d) {
     loading3d = import("./board3d.js").then((m) => {
       const colors = { ...session.info.colors, fill: TEAM_FILL, label: LABEL_ON_FILL };
@@ -1525,8 +1525,8 @@ async function start() {
     session.replay.t = Number(ev.target.value);
     session.replay.playing = false;
   });
-  // vue 3D : une option (la 2D par défaut), réglage propre à ce navigateur
-  session.iso = load("fr-iso") === "1";
+  // vue 3D par défaut (on peut la couper), réglage propre à ce navigateur
+  session.iso = load("fr-iso") !== "0";
   paintIsoButton();
   const setIso = (on) => {
     session.iso = on;

@@ -53,7 +53,8 @@ button.big { padding: 12px 24px; font-size: 17px; }
 
 .lobby-grid { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 16px; align-items: start; }
 @media (max-width: 900px) { .lobby-grid { grid-template-columns: 1fr; } }
-.teams-head { gap: 12px; margin: 18px 0 8px; }
+.lobby-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; } /* le lien, puis les équipes */
+.teams-head { gap: 12px; margin: 0 0 10px; }
 .teams-head h3 { margin: 0; }
 .teams-head select { padding: 4px 8px; font-size: 13px; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border);
@@ -279,6 +280,9 @@ a.room-chip { color: var(--text); text-decoration: none; }
   /* salon : l'aperçu prend la hauteur qui reste, « Lancer » est toujours visible */
   body:not(.tv) #lobby.screen { height: calc(100vh - 62px); max-width: 1700px; }
   body:not(.tv) .lobby-grid { height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  body:not(.tv) .lobby-left { min-height: 0; }
+  body:not(.tv) .lobby-left > .card:first-child { flex: none; }
+  body:not(.tv) .lobby-left > .card:last-child { flex: 1; min-height: 0; overflow-y: auto; }
   body:not(.tv) .lobby-grid > .card { overflow-y: auto; min-height: 0; }
   body:not(.tv) .lobby-grid > .card:last-child { display: flex; flex-direction: column; padding-bottom: 0; }
   body:not(.tv) .lobby-grid > .card:last-child > * { flex: none; }

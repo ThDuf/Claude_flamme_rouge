@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flamme Rouge en ligne</title>
   <link rel="stylesheet" href="style.css">
-  <!-- vue 3D (option) : Three.js (copié dans vendor/), chargé seulement quand on choisit « Vue 3D » -->
+  <!-- vue 3D (par défaut) : Three.js (copié dans vendor/), pas chargé si on a coupé « Vue 3D » -->
   <script type="importmap">
     { "imports": { "three": "/vendor/three-0.170.0/three.module.min.js",
                    "three/addons/": "/vendor/three-0.170.0/addons/" } }
@@ -53,18 +53,19 @@
   <!-- salon : réglages et places -->
   <main id="lobby" class="screen hidden">
     <div class="lobby-grid">
+      <div class="lobby-left">
       <section class="card">
         <h2>Partie <span class="code" id="lobby-code"></span></h2>
         <p class="muted">Envoie ce lien à tes amis :</p>
         <div class="row gap player-only"><input id="share" readonly><button id="copy">Copier</button></div>
+      </section>
+      <section class="card">
         <div class="row teams-head"><h3>Équipes</h3><select id="teams" aria-label="Nombre d'équipes"></select></div>
         <div id="seats"></div>
-        <p class="muted small">Une place « Joueur » restée libre au départ est jouée par l'IA.
-          « + Ici aussi » : cette équipe se joue aussi sur cet appareil (plusieurs joueurs, un seul écran ; chaque
-          équipe voit ses cartes après un écran « passe l'appareil »).</p>
         <h3>Joueurs connectés</h3>
         <div id="players" class="muted"></div>
       </section>
+      </div>
       <section class="card">
         <h2 id="parcours-title">Parcours</h2>
         <div id="host-settings">
@@ -162,7 +163,7 @@
       <!-- réglages de la vue : sur un téléphone, repliés derrière « Réglages » -->
       <div id="view-tools" class="view-tools">
       <div class="segmented">
-        <button id="iso" title="Option : le plateau en 3D ; clic gauche = déplacer, clic molette = tourner, molette = zoom">Vue 3D</button>
+        <button id="iso" title="Le plateau en 3D ; clic gauche = déplacer, clic molette = tourner, molette = zoom">Vue 3D</button>
       </div>
       <div class="segmented"><button id="animate" title="Déplacements et météo animés">✓ Animations</button></div>
       <button class="shared-screen player-only" title="Ouvre une fenêtre avec le plateau seulement (ni main ni deck), à montrer à tout le monde : télé, vidéoprojecteur, partage d'écran">📺 Écran partagé</button>

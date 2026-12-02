@@ -126,7 +126,7 @@ route seulement s'il ne l'a pas.
 - Quand la 3D est au point, supprimer `iso.py` et le code `proj` de `boardview.py`.
 - Garder les visuels **faits maison** : pas d'images officielles de la boîte (voir `portage_bga.md`).
 
-Fait ainsi : `board3d.js` est chargé seulement quand on choisit « Vue 3D ». Route en maillage, qui s'arrondit aux changements de pente (interpolation cubique monotone de l'altitude : ni bosse ni creux inventés), posée sur un sol qui suit l'altitude de la route la plus proche, même loin d'elle (class Terrain : moyenne des
+Fait ainsi : `board3d.js` est chargé seulement pour la vue 3D (par défaut, sauf si on l'a coupée). Route en maillage, qui s'arrondit aux changements de pente (interpolation cubique monotone de l'altitude : ni bosse ni creux inventés), posée sur un sol qui suit l'altitude de la route la plus proche, même loin d'elle (class Terrain : moyenne des
 altitudes de la route pondérée par 1 / (distance + 1)^4, plus des collines (jusqu'à 3 de haut) et des montagnes
 d'autant plus hautes que la course a de dénivelé (2,2 fois l'écart entre son point le plus bas et le plus haut),
 qui naissent à 2 cases de la route et sont pleines à 12 cases, sur 28 cases autour du parcours ; décor (class
