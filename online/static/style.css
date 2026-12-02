@@ -93,6 +93,26 @@ canvas { display: block; width: 100%; height: auto; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tools { margin: 10px 0; }
 .segmented { display: flex; gap: 4px; }
+/* barre de la caméra : quatre colonnes, un cran au milieu de chacune ; l'icône est posée sur le curseur */
+.camera { --thumb: 34px; --stop: 3; position: relative; flex: 1 1 420px; max-width: 560px; min-width: 0; }
+.camera input[type=range] { -webkit-appearance: none; appearance: none; display: block; height: var(--thumb); margin: 0 0 0 calc(12.5% - var(--thumb) / 2);
+                            width: calc(75% + var(--thumb)); padding: 0; border: none; background: none; cursor: grab; }
+.camera input[type=range]:active { cursor: grabbing; }
+.camera input[type=range]:focus { outline: none; }
+.camera input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.camera input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--border); }
+.camera input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
+.camera input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(3px - var(--thumb) / 2);
+                                                  border-radius: 50%; border: none; background: var(--accent); }
+.camera input[type=range]::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border-radius: 50%; border: none; background: var(--accent); }
+.camera-icon { position: absolute; top: calc(var(--thumb) / 2 - 10px); left: calc(12.5% + 25% * var(--stop) - 10px);
+               width: 20px; height: 20px; fill: var(--on-accent); pointer-events: none; }
+.camera.free input, .camera.free .camera-icon { opacity: .55; }
+@media (max-width: 800px) { .camera { margin-right: 28px; } } /* les onglets du bord droit ne la couvrent pas */
+.camera-stops { display: grid; grid-template-columns: repeat(4, 1fr); }
+.camera-stops button { padding: 2px 4px; border: none; background: none; color: var(--muted); font-size: 13px; white-space: normal; line-height: 1.2; }
+.camera-stops button:hover:not(:disabled) { background: none; color: var(--text); }
+.camera-stops button.on { color: var(--text); font-weight: 700; }
 .segmented button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .revealed { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--faint);
             font-size: 12px; font-weight: 700; }

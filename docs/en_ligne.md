@@ -59,15 +59,14 @@ qui rejoint avec le code.
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
   au clic sur « Fatigue », ceux qui prennent une carte Fatigue en rouge avec un halo, et la météo animée. Clic gauche = déplacer, clic molette (ou droit) = tourner,
-  molette ou ＋/－ = zoom, ⟲ ⟳ = tourner de 30° ; les zooms peloton et tête de course suivent le groupe. La météo y
+  molette = zoom ; les caméras peloton, tête de course et tous les coureurs suivent le groupe. La météo y
   est en 3D : nuage, pluie, éclaboussures et route mouillée ; filets de vent et manche à air
   tournée dans le sens du vent. Dans le salon, le même bouton montre en 3D le parcours choisi.
 - Sur un grand écran (1500 px et plus) : la main à gauche du plateau, le bouton d'action et le journal à droite. Three.js est servi par le site
   lui-même (`online/static/vendor/`) : la 3D marche aussi sans internet, en local.
-- Caméra : tout le parcours, zoom peloton, zoom tête de course ou vue course (tous les coureurs dans le cadre
-  et les 5 prochaines cases ;
-  chacun la sienne), ou cadrage libre : molette,
-  boutons ＋/－, glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
+- Caméra : une barre à quatre crans, tête de course, peloton, tous les coureurs (dans le cadre, avec les
+  5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
+  glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - Recharger la page ramène dans la partie (le navigateur garde ta place). À l'arrivée, l'hôte peut revenir au
   salon pour une revanche.

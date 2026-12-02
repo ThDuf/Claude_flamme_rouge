@@ -101,7 +101,7 @@ quelques cartes du paquet et certaines cartes ont un pouvoir :
 - Panneau sur le côté : jetons Sprint (maillot vert) et Montagne (à pois) gagnés, puis temps ; au survol,
   l'infobulle explique pourquoi (tour, case de la pile, rang parmi les coureurs qui l'ont atteinte ; tuile
   Chronométrage, groupe, jetons Temps).
-- Caméra de la carte : « Tout le parcours », « Zoom peloton », « Zoom tête de course ».
+- Caméra de la carte : « Tête de course », « Peloton », « Tous les coureurs », « Tout le parcours ».
 - Étape de Tour (`Game(tour=True)`, `flamme_rouge/stage.py`) : l'étape continue jusqu'à ce que tout le monde
   ait passé la ligne ; temps (minutes + secondes de la tuile Chronométrage, temps du coureur de tête du groupe) ;
   pas de fatigue pour les arrivés ; jetons Majeur/Mineur Sprint et Montagne.
