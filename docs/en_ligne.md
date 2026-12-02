@@ -48,7 +48,7 @@ qui rejoint avec le code.
   (Les enchères de la variante Échappée restent une équipe après l'autre.)
 - **Deck** : l'onglet sur le bord droit de l'écran ouvre ou cache le deck de départ de tes coureurs (cartes et
   nombre d'exemplaires). Le navigateur se souvient s'il est ouvert.
-- **📺 Écran partagé** (salon et course) : ouvre une fenêtre avec le plateau seulement, sans main, sans deck et
+- **📺 Écran partagé** (pendant la course) : ouvre une fenêtre avec le plateau seulement, sans main, sans deck et
   sans bouton de jeu, à mettre sur une télé, un vidéoprojecteur ou en partage d'écran. Son adresse
   (`…?code=CODE&watch=1`) s'ouvre sur n'importe quel appareil, sans prendre de place dans le salon.
 - Vue 3D (option, la 2D par défaut ; réglage de chaque navigateur) : bouton « Vue 3D », une vraie scène 3D

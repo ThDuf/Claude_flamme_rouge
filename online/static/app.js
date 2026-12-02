@@ -369,6 +369,7 @@ function renderLobby(state) {
 
   const tour = lobby.mode === "tour";
   $("host-settings").classList.toggle("hidden", !host);
+  $("teams").classList.toggle("hidden", !host);
   $("guest-settings").textContent = host ? "" :
     (tour ? `Grand Tour de ${lobby.tour_stages.length} étapes : ` +
             lobby.tour_stages.map((s) => s.label).join(", ") +

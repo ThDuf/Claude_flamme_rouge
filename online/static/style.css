@@ -53,6 +53,9 @@ button.big { padding: 12px 24px; font-size: 17px; }
 
 .lobby-grid { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 16px; align-items: start; }
 @media (max-width: 900px) { .lobby-grid { grid-template-columns: 1fr; } }
+.teams-head { gap: 12px; margin: 18px 0 8px; }
+.teams-head h3 { margin: 0; }
+.teams-head select { padding: 4px 8px; font-size: 13px; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border);
         border-radius: 8px; margin-bottom: 6px; background: var(--panel); flex-wrap: wrap; }
 .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; flex: none; }
@@ -180,10 +183,8 @@ html.opening body { overflow: hidden; }
 .mini.fatigue { background: #94a3b8; }
 
 /* écran partagé (?watch=1) : le plateau pour tout le monde, sans rien de privé ni bouton de jeu */
-.shared-screen { margin-top: 10px; }
-.tools .shared-screen { margin-top: 0; }
 body.tv .player-only, body.tv #action, body.tv #deck-tab, body.tv #deck-panel, body.tv #back-lobby,
-body.tv #host-settings, body.tv #start, body.tv #seats button, body.tv #seats select,
+body.tv #host-settings, body.tv #teams, body.tv #start, body.tv #seats button, body.tv #seats select,
 body.tv #lobby-error, body.tv #race-error { display: none !important; }
 body.tv .race-bottom { grid-template-columns: 1fr; }
 body.tv .board { max-width: max(640px, calc((100vh - 230px) * 1000 / 530)); }

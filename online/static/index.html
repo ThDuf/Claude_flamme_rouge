@@ -57,8 +57,7 @@
         <h2>Partie <span class="code" id="lobby-code"></span></h2>
         <p class="muted">Envoie ce lien à tes amis :</p>
         <div class="row gap player-only"><input id="share" readonly><button id="copy">Copier</button></div>
-        <button class="shared-screen player-only" title="Ouvre une fenêtre avec le plateau seulement (ni main ni deck), à montrer à tout le monde : télé, vidéoprojecteur, partage d'écran">📺 Écran partagé</button>
-        <h3>Équipes</h3>
+        <div class="row teams-head"><h3>Équipes</h3><select id="teams" aria-label="Nombre d'équipes"></select></div>
         <div id="seats"></div>
         <p class="muted small">Une place « Joueur » restée libre au départ est jouée par l'IA.
           « + Ici aussi » : cette équipe se joue aussi sur cet appareil (plusieurs joueurs, un seul écran ; chaque
@@ -75,7 +74,6 @@
           </div>
           <div class="row gap wrap">
             <select id="parcours"></select>
-            <select id="teams"></select>
           </div>
           <div class="row gap wrap" id="extensions"></div>
           <div class="row gap wrap hidden" id="breakaway-row">
