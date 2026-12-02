@@ -10,8 +10,21 @@
     { "imports": { "three": "/vendor/three-0.170.0/three.module.min.js",
                    "three/addons/": "/vendor/three-0.170.0/addons/" } }
   </script>
+  <!-- lien secret : la page de chargement dès le premier affichage (jamais l'accueil, même un instant) -->
+  <script>
+    { const q = new URLSearchParams(location.search);
+      if (q.get("secret") && !q.get("code")) document.documentElement.classList.add("opening"); }
+  </script>
 </head>
 <body>
+  <!-- page de chargement d'un lien secret : elle couvre tout jusqu'au salon complet (app.js, endOpening) -->
+  <div id="opening" role="status" aria-label="Chargement">
+    <svg class="wheel" viewBox="-50 -50 100 100" aria-hidden="true">
+      <circle r="44" class="tyre"/><circle r="38" class="rim"/>
+      <path d="M0-38V38M-38 0H38M-27-27 27 27M-27 27 27-27M-14.5-35 14.5 35M-35-14.5 35 14.5M-35 14.5 35-14.5M-14.5 35 14.5-35"/>
+      <circle r="5" class="hub"/>
+    </svg>
+  </div>
   <header class="top">
     <div class="logo">FLAMME <span>ROUGE</span></div>
     <div class="subtitle" id="subtitle">Parties à distance</div>
@@ -137,13 +150,13 @@
       <div class="layer" id="profile-layer"><canvas id="profile" width="1000" height="100"></canvas><canvas id="profile-fx" class="overlay"></canvas></div>
     </div>
     <div class="row gap wrap tools">
-      <!-- la caméra glisse sur quatre crans, du plus près au plus large -->
+      <!-- la caméra glisse sur quatre crans, d'un groupe à tout le parcours -->
       <div class="camera" id="camera" title="Ce que montre la caméra (molette = zoom, glisser = déplacer)">
         <input type="range" id="camera-range" min="0" max="3" step="1" value="3" aria-label="Caméra">
         <svg class="camera-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11a2 2 0 0 1 2 2v1.5l5-3v9l-5-3V15a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg>
         <div class="camera-stops">
-          <button data-camera="tete">Tête de course</button>
           <button data-camera="peloton">Peloton</button>
+          <button data-camera="tete">Tête de course</button>
           <button data-camera="course" title="Tous les coureurs dans le cadre, du dernier au premier, et les 5 prochaines cases">Tous les coureurs</button>
           <button data-camera="">Tout le parcours</button>
         </div>

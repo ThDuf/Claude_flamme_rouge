@@ -61,6 +61,15 @@ function riderTag(name, team) {
 
 function show(screen) {
   for (const id of ["home", "lobby", "race", "tour"]) $(id).classList.toggle("hidden", id !== screen);
+  if (screen === "home") endOpening();
+}
+
+// La page de chargement d'un lien secret (posée par index.html) : elle couvre tout jusqu'au salon complet, vue 3D
+// comprise ; une erreur ramène à l'accueil, donc l'enlève aussi.
+const OPENING_MAX_MS = 20000; // le salon est là mais la 3D traîne : on le montre quand même
+const opening = () => document.documentElement.classList.contains("opening");
+function endOpening() {
+  document.documentElement.classList.remove("opening");
 }
 
 // L'interface prend la couleur de l'équipe du joueur ; rouge d'origine (celui de style.css) pour un spectateur,
@@ -116,6 +125,7 @@ async function createFromSecret(secret) {
   const name = load("fr-name") || "Hôte";
   try {
     const r = await api("/api/create", { name, secret });
+    setTimeout(endOpening, OPENING_MAX_MS);
     enter(r.code, r.token);
   } catch (e) {
     show("home");
@@ -211,6 +221,7 @@ function render(state, previousVersion, hadRace) {
     if (state.race.scene) session.scene = { id: state.race.scene_id, data: state.race.scene };
     show("race");
     renderRace(state, previousVersion, hadRace);
+    followStart(state);
     maybeShowTuto(state);
   }
 }
@@ -892,6 +903,31 @@ function setupCamera() {
   range.addEventListener("click", () => { if (!moved) setCamera(stops[Number(range.value)].dataset.camera); });
 }
 
+// téléphone : une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs quand le joueur a
+// validé ses premières cartes (sauf s'il a déjà choisi son cadrage) ; après, elle ne bouge plus toute seule.
+// Un spectateur n'a pas de cartes : pour lui, quand toutes les cartes sont posées.
+function followStart(state) {
+  if (!phoneLayout()) return;
+  const race = state.race;
+  const before = race.turn === 1 && (race.phase === "breakaway" ||
+    (race.phase === "choose" && (race.hands.length > 0 || !state.me.teams.length)));
+  if (session.cameraRace !== race.scene_id) { // une course qui commence (ou qu'on retrouve en rechargeant la page)
+    session.cameraRace = race.scene_id;
+    session.cameraWaits = before;
+    const camera = before ? "" : "course";
+    if (session.camera === camera && !session.view) return;
+    session.camera = camera;
+    session.view = null;
+    paintCamera();
+    session.version = 0;
+    setTimeout(poll, 0);
+  } else if (session.cameraWaits && !before) {
+    session.cameraWaits = false;
+    if (session.camera !== "" || session.view) return;
+    setTimeout(() => setCamera("course"), 0);
+  }
+}
+
 let viewTimer = null;
 function setView(view) {
   const race = session.state && session.state.race;
@@ -993,6 +1029,7 @@ function load3d() { // Three.js (vendor/) : chargé seulement quand on choisit l
       session.iso = false;
       store("fr-iso", "0");
       paintIsoButton();
+      endOpening();
       showError("race-error", "La vue 3D n'a pas pu se charger (navigateur sans WebGL ?) : retour au plan.");
     });
   }
@@ -1140,8 +1177,10 @@ function frame(now) {
   lastFrame = now;
   const state = session.state;
   const t = now / 1000;
+  if (opening() && state && !(state.lobby && session.iso)) endOpening(); // pas de vue 3D à attendre
   if (state && state.lobby && !$("lobby").classList.contains("hidden") && showPreview3d()) { // aperçu 3D du salon
     session.previewBoard.draw({ list: [], rest: [], follow: "", zones: [], t, animate: session.animate });
+    if (opening()) endOpening(); // la première image 3D est dessinée : le salon est complet
     return;
   }
   if (!state || !state.race || $("race").classList.contains("hidden") || session.previewing) return;
@@ -1207,6 +1246,8 @@ function renderRace(state, previousVersion, hadRace) {
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
   if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
+  // téléphone : la place de la main est gardée toute la course, la carte ne change donc pas de taille
+  $("race").classList.toggle("no-hand", race.finished || !state.me.teams.length);
   $("turn").textContent = race.finished ? "ARRIVÉE" : `TOUR ${race.turn}`;
   $("phase-title").textContent = race.title;
   $("waiting").textContent = race.finished ? race.winner : race.waiting;
@@ -1394,7 +1435,6 @@ function setupPhone() {
     $(id).addEventListener("click", () => setSheet(session.sheet === sheet ? null : sheet));
   }
   $("map-layer").addEventListener("pointerdown", () => setSheet(null)); // toucher le plateau referme le panneau
-  if (PHONE.matches) session.camera = "course"; // petit écran : les coureurs d'abord, pas tout le parcours
   let timer = null; // la place de la carte a changé (cartes affichées ou non…) : on demande le dessin à sa taille
   new ResizeObserver(() => {
     clearTimeout(timer);
@@ -1527,6 +1567,7 @@ async function start() {
     session.info = await get("/api/info", {});
   } catch (e) {
     showError("home-error", "Le serveur ne répond pas.");
+    endOpening();
     return;
   }
   buildSettings();

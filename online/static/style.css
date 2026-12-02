@@ -72,6 +72,16 @@ button.big { padding: 12px 24px; font-size: 17px; }
 canvas { display: block; width: 100%; height: auto; }
 #preview, #preview-profile { margin-top: 10px; border-radius: 6px; }
 .preview-tools { margin-top: 10px; }
+/* page de chargement (lien secret) : par-dessus tout ; le salon se prépare dessous, à sa taille */
+#opening { display: none; position: fixed; inset: 0; z-index: 60; background: var(--bg); }
+html.opening #opening { display: flex; align-items: center; justify-content: center; }
+html.opening body { overflow: hidden; }
+#opening .wheel { width: 110px; height: 110px; fill: none; stroke: var(--faint); stroke-width: 1; animation: wheel 1.6s linear infinite; }
+#opening .tyre { stroke: var(--brand); stroke-width: 6; }
+#opening .rim { stroke: var(--muted); stroke-width: 2; }
+#opening .hub { fill: var(--brand); stroke: none; }
+@keyframes wheel { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #opening .wheel { animation: none; } }
 /* menu simple (lien secret d'un parcours caché) : seulement le nombre d'équipes, le parcours en 3D */
 #lobby.simple-menu :is(#mode, #parcours, #extensions, #breakaway-row, #tour-settings, .host-only-link,
   .preview-tools, .seat-kind) { display: none !important; }
@@ -441,11 +451,14 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race > #toggle-podium, body:not(.tv) #race > #back-lobby { flex: 1; }
   /* ni profil ni cartes du tour (le journal les donne) : toute la place à la course */
   body:not(.tv) #race #profile-layer, body:not(.tv) #race > #revealed, body:not(.tv) #race > #race-error:empty { display: none; }
-  body:not(.tv) #race .race-bottom { display: block; }
+  /* la place de la main est gardée toute la course (la carte ne change pas de taille), sauf à l'arrivée */
+  body:not(.tv) #race .race-bottom { display: flex; flex-direction: column; gap: 0; min-height: 138px; }
+  body:not(.tv) #race .race-bottom .hand { flex: 1; }
+  body:not(.tv) #race.no-hand .race-bottom { min-height: 0; }
   body:not(.tv) #race .hand { padding: 8px; }
   body:not(.tv) #race .hand-title { margin-bottom: 6px; font-size: 14px; }
   body:not(.tv) #race .hand:has(.rider-hand) .hand-title { display: none; } /* le titre de l'écran le dit déjà */
-  body:not(.tv) #race .hand:not(:has(button)) { display: none; } /* rien à choisir : toute la place au plateau */
+  body:not(.tv) #race.no-hand .hand:not(:has(button)) { display: none; }
   body:not(.tv) #race #my-riders { display: none; } /* dans le panneau Deck */
   body:not(.tv) #race .cards { min-height: 0; gap: 4px; flex-wrap: nowrap; }
   body:not(.tv) #race .cards button:not(.validate) { flex: 1; width: auto; max-width: 64px; height: 46px; padding: 0; font-size: 21px;

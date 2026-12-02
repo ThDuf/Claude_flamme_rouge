@@ -67,12 +67,13 @@ qui rejoint avec le code.
   (1500 px et plus), ces deux-là passent à droite, et la caméra, les boutons et les cartes du tour vont sous la main.
   Three.js est servi par le site
   lui-même (`online/static/vendor/`) : la 3D marche aussi sans internet, en local.
-- Caméra : une barre à quatre crans, tête de course, peloton, tous les coureurs (dans le cadre, avec les
+- Caméra : une barre à quatre crans, peloton, tête de course, tous les coureurs (dans le cadre, avec les
   5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
   glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - **Téléphone tenu droit** (700 px de large au plus) : l'écran de course tient dans la fenêtre, sans défiler. Le plateau
-  est en haut (caméra « Tous les coureurs » au départ), les cartes (les deux coureurs sur une
+  est en haut (caméra « Tout le parcours » au départ, puis « Tous les coureurs » une fois les premières cartes validées) et ne change
+  pas de taille pendant la course, les cartes (les deux coureurs sur une
   ligne) et le bouton de l'étape suivante en bas, sans le profil ni les cartes du tour (le journal les donne) ; une
   barre ouvre le deck, les règles, le journal et les réglages de la vue, un panneau à la fois. Le serveur dessine alors
   une carte de 520 de large, à la hauteur de la place disponible (`phone` dans `/api/state`), donc moins réduite à
@@ -94,7 +95,8 @@ parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse au
 reste en 3D : jamais la carte 2D (rien tant que la 3D charge), pas de bouton « Vue 3D ».
 
 Un lien secret mène droit au salon : la partie se crée dès l'ouverture de la page, au dernier nom utilisé sur ce
-navigateur (sinon « Hôte »), sans passer par l'accueil.
+navigateur (sinon « Hôte »), sans passer par l'accueil. Une page de chargement couvre tout jusqu'à ce que le salon
+soit complet, vue 3D comprise (au plus 20 s une fois la partie créée).
 
 Le fichier du parcours est dans `online/parcours_caches/` ; `HIDDEN_SECRETS` (`online/rooms.py`) associe
 l'empreinte SHA-256 du mot au nom du fichier et au menu (simple ou non). Le mot lui-même n'est jamais dans le dépôt. Pour changer de mot :
