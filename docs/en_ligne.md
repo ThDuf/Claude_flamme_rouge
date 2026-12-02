@@ -70,11 +70,11 @@ qui rejoint avec le code.
 - Caméra : une barre à quatre crans, peloton, tête de course, tous les coureurs (dans le cadre, avec les
   5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
   glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
-  net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
+  net de ce cadrage. Une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs quand le
+  joueur a validé ses premières cartes, sauf s'il a déjà choisi son cadrage (pas sur l'écran partagé). Les canvas ont
+  autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - **Téléphone tenu droit** (700 px de large au plus) : l'écran de course tient dans la fenêtre, sans défiler. Le plateau
-  est en haut (caméra « Tout le parcours » au départ, puis « Tous les coureurs » une fois les premières cartes validées) et ne change
-  pas de taille pendant la course, les cartes (les deux coureurs sur une
-  ligne) et le bouton de l'étape suivante en bas, sans le profil ni les cartes du tour (le journal les donne) ; une
+  est en haut et ne change pas de taille pendant la course, les cartes (les deux coureurs sur une ligne) et le bouton de l'étape suivante en bas, sans le profil ni les cartes du tour (le journal les donne) ; une
   barre ouvre le deck, les règles, le journal et les réglages de la vue, un panneau à la fois. Le serveur dessine alors
   une carte de 520 de large, à la hauteur de la place disponible (`phone` dans `/api/state`), donc moins réduite à
   l'écran. Sur un téléphone, le tuto a deux pages : les decks, puis les déplacements (celle-ci tient

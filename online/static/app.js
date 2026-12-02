@@ -904,11 +904,11 @@ function setupCamera() {
   range.addEventListener("click", () => { if (!moved) setCamera(stops[Number(range.value)].dataset.camera); });
 }
 
-// téléphone : une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs quand le joueur a
+// une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs quand le joueur a
 // validé ses premières cartes (sauf s'il a déjà choisi son cadrage) ; après, elle ne bouge plus toute seule.
-// Un spectateur n'a pas de cartes : pour lui, quand toutes les cartes sont posées.
+// Un spectateur n'a pas de cartes : pour lui, quand toutes les cartes sont posées. Écran partagé : jamais tout seul.
 function followStart(state) {
-  if (!phoneLayout()) return;
+  if (session.watch) return;
   const race = state.race;
   const before = race.turn === 1 && (race.phase === "breakaway" ||
     (race.phase === "choose" && (race.hands.length > 0 || !state.me.teams.length)));
@@ -1509,8 +1509,8 @@ async function start() {
   $("toggle-podium").addEventListener("click", () => {
     session.showPodium = !session.showPodium;
     if (!session.showPodium) session.replay = { t: 0, playing: true, last: performance.now() }; // depuis le départ
-    // téléphone : la carte 2D ne suit pas la relecture, et « Tous les coureurs » ne montrerait que l'arrivée
-    if (!session.showPodium && phoneLayout() && !session.iso && session.state) setCamera("");
+    // la carte 2D ne suit pas la relecture, et « Tous les coureurs » ne montrerait que l'arrivée
+    if (!session.showPodium && !session.iso && session.state && (phoneLayout() || session.camera === "course")) setCamera("");
     if (session.state) renderRace(session.state);
   });
   $("replay-play").addEventListener("click", () => {
