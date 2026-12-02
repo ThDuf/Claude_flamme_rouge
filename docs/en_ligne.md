@@ -69,7 +69,7 @@ qui rejoint avec le code.
   glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - **Téléphone tenu droit** (700 px de large au plus) : l'écran de course tient dans la fenêtre, sans défiler. Le plateau
-  est en haut (caméra « Tout le parcours » au départ, puis « Tous les coureurs » au premier mouvement) et ne change
+  est en haut (caméra « Tout le parcours » au départ, puis « Tous les coureurs » une fois les premières cartes validées) et ne change
   pas de taille pendant la course, les cartes (les deux coureurs sur une
   ligne) et le bouton de l'étape suivante en bas, sans le profil ni les cartes du tour (le journal les donne) ; une
   barre ouvre le deck, les règles, le journal et les réglages de la vue, un panneau à la fois. Le serveur dessine alors

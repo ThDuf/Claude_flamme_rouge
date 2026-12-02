@@ -210,7 +210,7 @@ function render(state, previousVersion, hadRace) {
     if (state.race.scene) session.scene = { id: state.race.scene_id, data: state.race.scene };
     show("race");
     renderRace(state, previousVersion, hadRace);
-    followStart(state.race);
+    followStart(state);
     maybeShowTuto(state);
   }
 }
@@ -892,11 +892,14 @@ function setupCamera() {
   range.addEventListener("click", () => { if (!moved) setCamera(stops[Number(range.value)].dataset.camera); });
 }
 
-// téléphone : une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs au premier
-// mouvement (sauf si le joueur a déjà choisi son cadrage) ; après, elle ne bouge plus toute seule
-function followStart(race) {
+// téléphone : une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs quand le joueur a
+// validé ses premières cartes (sauf s'il a déjà choisi son cadrage) ; après, elle ne bouge plus toute seule.
+// Un spectateur n'a pas de cartes : pour lui, quand toutes les cartes sont posées.
+function followStart(state) {
   if (!phoneLayout()) return;
-  const before = race.turn === 1 && ["breakaway", "choose", "movement"].includes(race.phase);
+  const race = state.race;
+  const before = race.turn === 1 && (race.phase === "breakaway" ||
+    (race.phase === "choose" && (race.hands.length > 0 || !state.me.teams.length)));
   if (session.cameraRace !== race.scene_id) { // une course qui commence (ou qu'on retrouve en rechargeant la page)
     session.cameraRace = race.scene_id;
     session.cameraWaits = before;
@@ -910,8 +913,6 @@ function followStart(race) {
   } else if (session.cameraWaits && !before) {
     session.cameraWaits = false;
     if (session.camera !== "" || session.view) return;
-    // en 2D, le déplacement attend le dessin du nouveau cadrage (un instant au plus) au lieu de sauter en route
-    if (session.anim && !show3d()) session.anim.start = performance.now() + 500;
     setTimeout(() => setCamera("course"), 0);
   }
 }
@@ -1225,10 +1226,7 @@ function frame(now) {
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
   // même état redessiné à une autre taille pendant un déplacement : il continue sur le nouveau dessin
-  if (session.anim && session.anim.version === session.version) {
-    session.anim.race = race;
-    session.anim.start = Math.min(session.anim.start, performance.now()); // il attendait ce dessin (followStart)
-  }
+  if (session.anim && session.anim.version === session.version) session.anim.race = race;
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
   if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
