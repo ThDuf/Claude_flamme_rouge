@@ -60,6 +60,15 @@ function riderTag(name, team) {
 
 function show(screen) {
   for (const id of ["home", "lobby", "race", "tour"]) $(id).classList.toggle("hidden", id !== screen);
+  if (screen === "home") endOpening();
+}
+
+// La page de chargement d'un lien secret (posée par index.html) : elle couvre tout jusqu'au salon complet, vue 3D
+// comprise ; une erreur ramène à l'accueil, donc l'enlève aussi.
+const OPENING_MAX_MS = 20000; // le salon est là mais la 3D traîne : on le montre quand même
+const opening = () => document.documentElement.classList.contains("opening");
+function endOpening() {
+  document.documentElement.classList.remove("opening");
 }
 
 // L'interface prend la couleur de l'équipe du joueur ; rouge d'origine (celui de style.css) pour un spectateur,
@@ -115,6 +124,7 @@ async function createFromSecret(secret) {
   const name = load("fr-name") || "Hôte";
   try {
     const r = await api("/api/create", { name, secret });
+    setTimeout(endOpening, OPENING_MAX_MS);
     enter(r.code, r.token);
   } catch (e) {
     show("home");
@@ -992,6 +1002,7 @@ function load3d() { // Three.js (vendor/) : chargé seulement quand on choisit l
       session.iso = false;
       store("fr-iso", "0");
       paintIsoButton();
+      endOpening();
       showError("race-error", "La vue 3D n'a pas pu se charger (navigateur sans WebGL ?) : retour au plan.");
     });
   }
@@ -1139,8 +1150,10 @@ function frame(now) {
   lastFrame = now;
   const state = session.state;
   const t = now / 1000;
+  if (opening() && state && !(state.lobby && session.iso)) endOpening(); // pas de vue 3D à attendre
   if (state && state.lobby && !$("lobby").classList.contains("hidden") && showPreview3d()) { // aperçu 3D du salon
     session.previewBoard.draw({ list: [], rest: [], follow: "", zones: [], t, animate: session.animate });
+    if (opening()) endOpening(); // la première image 3D est dessinée : le salon est complet
     return;
   }
   if (!state || !state.race || $("race").classList.contains("hidden") || session.previewing) return;
@@ -1525,6 +1538,7 @@ async function start() {
     session.info = await get("/api/info", {});
   } catch (e) {
     showError("home-error", "Le serveur ne répond pas.");
+    endOpening();
     return;
   }
   buildSettings();
