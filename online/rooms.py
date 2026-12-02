@@ -47,7 +47,7 @@ SEAT_KINDS = {SEAT_PLAYER: "Joueur", SEAT_AI: "IA", TEAM_PELOTON: "Équipe Pelot
 PROFILE_H = 100
 # téléphone tenu droit : un plateau moins large, donc moins réduit à l'écran ; sa hauteur suit la place disponible
 PHONE_W, PHONE_PROFILE_H = 520, 90
-PHONE_H_MIN, PHONE_H_MAX, PHONE_H_STEP = 200, 800, 40
+PHONE_H_MIN, PHONE_H_MAX, PHONE_H_STEP = 200, 1000, 40
 PREVIEW_W, PREVIEW_H, PREVIEW_PROFILE_H = 700, 300, 110
 MAX_ROOMS, MAX_PLAYERS, NAME_MAX = 30, 12, 20
 ROOM_IDLE_SECONDS = 6 * 3600  # un salon sans activité depuis 6 h est oublié

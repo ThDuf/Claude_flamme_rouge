@@ -304,7 +304,7 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .tuto-phase h4 { margin: 0 0 6px; font-size: 16px; color: var(--text); display: flex; align-items: center;
                  justify-content: center; gap: 8px; }
 .tuto-phase p { margin: 6px 0 0; color: var(--text); font-size: 14px; }
-.tuto-num { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px;
+.tuto-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px;
             font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .tuto-prev, .tuto-next, .tuto-count { display: none; }
 
@@ -330,6 +330,15 @@ a.room-chip { color: var(--text); text-decoration: none; }
   .tuto-count { display: inline; }
   .tuto-buttons { flex-wrap: wrap; }
   .tuto-hint { flex: 1 1 100%; }
+  /* page 2 : jamais de défilement, les schémas prennent la hauteur qui reste */
+  .tuto-backdrop[data-page="2"] .tuto { display: flex; flex-direction: column; min-height: 300px;
+                                        height: calc(100vh - 20px); height: calc(100dvh - 20px); }
+  .tuto-backdrop[data-page="2"] .tuto > * { flex: none; }
+  .tuto-backdrop[data-page="2"] .tuto-page[data-page="2"] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tuto-page[data-page="2"] .tuto-phases { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+  .tuto-page[data-page="2"] .tuto-phase { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  .tuto-page[data-page="2"] .tuto-fig { flex: 0 1 114px; min-height: 0; }
+  .tuto-page[data-page="2"] .tuto-fig svg { height: 100%; max-width: none; }
   .tuto-buttons button.big { padding: 12px 14px; font-size: 16px; }
 }
 
@@ -356,23 +365,26 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .camera { flex: 1 1 100%; max-width: none; margin: 0; --thumb: 28px; }
   body:not(.tv) #race .camera-stops button { font-size: 12px; padding: 1px 2px; }
   body:not(.tv) #race > #toggle-podium, body:not(.tv) #race > #back-lobby { flex: 1; }
-  body:not(.tv) #race > #revealed { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-  body:not(.tv) #race > #revealed.empty, body:not(.tv) #race > #race-error:empty { display: none; }
+  /* ni profil ni cartes du tour (le journal les donne) : toute la place à la course */
+  body:not(.tv) #race #profile-layer, body:not(.tv) #race > #revealed, body:not(.tv) #race > #race-error:empty { display: none; }
   body:not(.tv) #race .race-bottom { display: block; }
   body:not(.tv) #race .hand { padding: 8px; }
   body:not(.tv) #race .hand-title { margin-bottom: 6px; font-size: 14px; }
   body:not(.tv) #race .hand:has(.rider-hand) .hand-title { display: none; } /* le titre de l'écran le dit déjà */
   body:not(.tv) #race .hand:not(:has(button)) { display: none; } /* rien à choisir : toute la place au plateau */
   body:not(.tv) #race #my-riders { display: none; } /* dans le panneau Deck */
-  body:not(.tv) #race .cards { min-height: 0; gap: 6px; flex-wrap: nowrap; }
-  body:not(.tv) #race .cards button:not(.validate) { flex: 1; width: auto; height: 60px; padding: 0; }
-  body:not(.tv) #race .cards .bid-riders button:not(.validate) { flex: 1 1 40%; height: 48px; }
-  body:not(.tv) #race .cards button.validate { white-space: normal; }
-  body:not(.tv) #race .rider-hand { display: grid; grid-template-columns: 66px 1fr; gap: 6px; align-items: center;
-                                    margin-bottom: 8px; }
-  body:not(.tv) #race .rider-hand-title { margin: 0; font-size: 12px; line-height: 1.3; }
+  body:not(.tv) #race .cards { min-height: 0; gap: 4px; flex-wrap: nowrap; }
+  body:not(.tv) #race .cards button:not(.validate) { flex: 1; width: auto; max-width: 64px; height: 46px; padding: 0; font-size: 21px;
+                                                     border-radius: 6px; }
+  body:not(.tv) #race .cards .bid-riders button:not(.validate) { flex: 1 1 40%; max-width: none; height: 48px; font-size: 15px; }
+  body:not(.tv) #race .cards button.validate { white-space: normal; padding: 8px; font-size: 16px; }
+  /* le rouleur et le sprinteur sur une seule ligne */
+  body:not(.tv) #race #hand:has(.rider-hand) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  body:not(.tv) #race .rider-hand { margin: 0; min-width: 0; }
+  body:not(.tv) #race .rider-hand:only-of-type, body:not(.tv) #race #hand:has(.rider-hand) > .validate { grid-column: 1 / -1; }
+  body:not(.tv) #race .rider-hand-title { margin-bottom: 5px; font-size: 12px; white-space: nowrap; }
   body:not(.tv) #race .race-right { display: block; }
-  body:not(.tv) #race #action { width: 100%; margin-top: 6px; padding: 12px 8px; white-space: normal; }
+  body:not(.tv) #race #action { width: 100%; margin-top: 6px; padding: 10px 8px; font-size: 16px; white-space: normal; }
   body:not(.tv) #race #action.idle { display: none; }
 
   /* la barre du bas, et les panneaux qui s'ouvrent au-dessus d'elle */
@@ -391,13 +403,28 @@ a.room-chip { color: var(--text); text-decoration: none; }
                                               border-top: 1px solid var(--border); border-radius: 10px 10px 0 0;
                                               box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
 }
-/* petit téléphone, ou barres du navigateur affichées : la carte passe avant le profil */
+/* petit téléphone, ou barres du navigateur affichées */
 @media (max-width: 700px) and (orientation: portrait) and (max-height: 640px) {
-  body:not(.tv) #race #profile-layer { display: none; }
   body:not(.tv) #race > .board { min-height: 120px; }
   body:not(.tv) #race .camera { --thumb: 22px; }
   body:not(.tv) #race .camera-stops button { font-size: 11px; line-height: 1.1; }
-  body:not(.tv) #race .cards button:not(.validate) { height: 48px; }
-  body:not(.tv) #race .cards button.validate, body:not(.tv) #race #action { padding: 8px; font-size: 16px; }
-  body:not(.tv) #race .rider-hand { margin-bottom: 4px; }
+}
+
+/* tuto, page 2, écran étroit et pas très haut : chaque phase en ligne, le schéma à gauche, le texte à droite */
+@media (max-width: 700px) and (max-height: 720px) and (orientation: portrait) {
+  .tuto-page[data-page="2"] .tuto-phase { display: grid; grid-template: auto auto / minmax(0, 52%) minmax(0, 1fr);
+                                          gap: 4px 10px; align-content: center; padding: 8px; text-align: left; }
+  .tuto-page[data-page="2"] .tuto-fig { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  .tuto-page[data-page="2"] .tuto-fig svg { height: auto; }
+  .tuto-page[data-page="2"] .tuto-phase h4 { grid-area: 1 / 2; align-self: end; justify-content: flex-start; margin: 0; }
+  .tuto-page[data-page="2"] .tuto-phase p { grid-area: 2 / 2; margin: 0; }
+}
+/* tuto, page 2, écran très bas (petit téléphone, ou couché) : le titre et le rappel laissent leur place aux schémas */
+@media (max-height: 500px) {
+  .tuto-backdrop[data-page="2"] :is(#tuto-title, .tuto-hint) { display: none; }
+  .tuto-page[data-page="2"] h3 { margin-top: 0; }
+  .tuto-page[data-page="2"] .tuto-phase p { font-size: 13px; line-height: 1.25; }
+}
+@media (max-width: 340px) {
+  .tuto-buttons button.big { padding: 10px; font-size: 14px; }
 }

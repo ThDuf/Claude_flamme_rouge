@@ -141,7 +141,11 @@ function phoneLayout() {
 function phoneHeight() {
   const layer = $("map-layer");
   const height = layer.clientWidth ? (520 * layer.clientHeight) / layer.clientWidth : 440; // pas encore affichée
-  return Math.min(Math.max(Math.round(height / 40) * 40, 200), 800);
+  return Math.min(Math.max(Math.round(height / 40) * 40, 200), 1000);
+}
+function phoneSizeChanged() { // la carte reçue n'a pas la taille de sa place
+  const race = session.state && session.state.race;
+  return phoneLayout() && !!race && !!$("map-layer").clientWidth && race.size[1] !== phoneHeight();
 }
 
 let pollTimer = null;
@@ -152,7 +156,10 @@ async function poll() {
   try {
     const params = { code: session.code, since: session.version, camera: session.camera };
     if (session.watch) params.watch = 1; else params.token = session.token;
-    if (phoneLayout()) params.phone = session.phoneH = phoneHeight(); // la carte au format du téléphone
+    if (phoneLayout()) { // la carte au format du téléphone ; un dessin d'une autre taille est redemandé
+      params.phone = phoneHeight();
+      if (phoneSizeChanged()) params.since = session.version = 0;
+    }
     if (session.view) params.view = session.view.map((v) => v.toFixed(2)).join(",");
     if (session.iso) params.scene = session.scene ? session.scene.id : "-"; // la route 3D, si on ne l'a pas
     const state = await get("/api/state", params);
@@ -1217,7 +1224,6 @@ function renderRace(state, previousVersion, hadRace) {
   // cartes révélées au dernier mouvement
   const rev = $("revealed");
   rev.innerHTML = "";
-  rev.classList.toggle("empty", !race.revealed.length);
   if (race.revealed.length) {
     rev.append(`CARTES DU TOUR ${race.revealed_turn}`);
     for (const r of race.revealed) {
@@ -1391,10 +1397,7 @@ function setupPhone() {
   new ResizeObserver(() => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!phoneLayout() || !session.state || !session.state.race || !$("map-layer").clientWidth) return;
-      if (phoneHeight() === session.phoneH) return;
-      session.version = 0;
-      poll();
+      if (phoneSizeChanged()) poll();
     }, 120);
   }).observe($("map-layer"));
   PHONE.addEventListener("change", () => { // téléphone tourné : l'autre format de plateau

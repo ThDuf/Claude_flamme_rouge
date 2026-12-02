@@ -170,7 +170,7 @@ def test_a_phone_gets_a_narrower_map_at_the_height_it_asks_for():
 
     assert parse_phone("") is None and parse_phone(None) is None and parse_phone("abc") is None
     assert parse_phone("nan") is None and parse_phone("inf") is None
-    assert parse_phone("1") == 200 and parse_phone("99999") == 800 and parse_phone("431") == 440
+    assert parse_phone("1") == 200 and parse_phone("99999") == 1000 and parse_phone("431") == 440
     api = Api()
     code, alice, _bob = lobby_of_two(api)
     call(api, "/api/start", code=code, token=alice)
