@@ -64,12 +64,13 @@ qui rejoint avec le code.
   tournée dans le sens du vent. Dans le salon, le même bouton montre en 3D le parcours choisi.
 - Sur un grand écran (1500 px et plus) : la main à gauche du plateau, le bouton d'action et le journal à droite. Three.js est servi par le site
   lui-même (`online/static/vendor/`) : la 3D marche aussi sans internet, en local.
-- Caméra : une barre à quatre crans, tête de course, peloton, tous les coureurs (dans le cadre, avec les
+- Caméra : une barre à quatre crans, peloton, tête de course, tous les coureurs (dans le cadre, avec les
   5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
   glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
 - **Téléphone tenu droit** (700 px de large au plus) : l'écran de course tient dans la fenêtre, sans défiler. Le plateau
-  est en haut (caméra « Tous les coureurs » au départ), les cartes (les deux coureurs sur une
+  est en haut (caméra « Tout le parcours » au départ, puis « Tous les coureurs » au premier mouvement) et ne change
+  pas de taille pendant la course, les cartes (les deux coureurs sur une
   ligne) et le bouton de l'étape suivante en bas, sans le profil ni les cartes du tour (le journal les donne) ; une
   barre ouvre le deck, les règles, le journal et les réglages de la vue, un panneau à la fois. Le serveur dessine alors
   une carte de 520 de large, à la hauteur de la place disponible (`phone` dans `/api/state`), donc moins réduite à

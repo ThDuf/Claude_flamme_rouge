@@ -210,6 +210,7 @@ function render(state, previousVersion, hadRace) {
     if (state.race.scene) session.scene = { id: state.race.scene_id, data: state.race.scene };
     show("race");
     renderRace(state, previousVersion, hadRace);
+    followStart(state.race);
     maybeShowTuto(state);
   }
 }
@@ -891,6 +892,30 @@ function setupCamera() {
   range.addEventListener("click", () => { if (!moved) setCamera(stops[Number(range.value)].dataset.camera); });
 }
 
+// téléphone : une course commence sur tout le parcours, puis la caméra passe sur tous les coureurs au premier
+// mouvement (sauf si le joueur a déjà choisi son cadrage) ; après, elle ne bouge plus toute seule
+function followStart(race) {
+  if (!phoneLayout()) return;
+  const before = race.turn === 1 && ["breakaway", "choose", "movement"].includes(race.phase);
+  if (session.cameraRace !== race.scene_id) { // une course qui commence (ou qu'on retrouve en rechargeant la page)
+    session.cameraRace = race.scene_id;
+    session.cameraWaits = before;
+    const camera = before ? "" : "course";
+    if (session.camera === camera && !session.view) return;
+    session.camera = camera;
+    session.view = null;
+    paintCamera();
+    session.version = 0;
+    setTimeout(poll, 0);
+  } else if (session.cameraWaits && !before) {
+    session.cameraWaits = false;
+    if (session.camera !== "" || session.view) return;
+    // en 2D, le déplacement attend le dessin du nouveau cadrage (un instant au plus) au lieu de sauter en route
+    if (session.anim && !show3d()) session.anim.start = performance.now() + 500;
+    setTimeout(() => setCamera("course"), 0);
+  }
+}
+
 let viewTimer = null;
 function setView(view) {
   const race = session.state && session.state.race;
@@ -1200,10 +1225,15 @@ function frame(now) {
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
   // même état redessiné à une autre taille pendant un déplacement : il continue sur le nouveau dessin
-  if (session.anim && session.anim.version === session.version) session.anim.race = race;
+  if (session.anim && session.anim.version === session.version) {
+    session.anim.race = race;
+    session.anim.start = Math.min(session.anim.start, performance.now()); // il attendait ce dessin (followStart)
+  }
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
   if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
+  // téléphone : la place de la main est gardée toute la course, la carte ne change donc pas de taille
+  $("race").classList.toggle("no-hand", race.finished || !state.me.teams.length);
   $("turn").textContent = race.finished ? "ARRIVÉE" : `TOUR ${race.turn}`;
   $("phase-title").textContent = race.title;
   $("waiting").textContent = race.finished ? race.winner : race.waiting;
@@ -1392,7 +1422,6 @@ function setupPhone() {
     $(id).addEventListener("click", () => setSheet(session.sheet === sheet ? null : sheet));
   }
   $("map-layer").addEventListener("pointerdown", () => setSheet(null)); // toucher le plateau referme le panneau
-  if (PHONE.matches) session.camera = "course"; // petit écran : les coureurs d'abord, pas tout le parcours
   let timer = null; // la place de la carte a changé (cartes affichées ou non…) : on demande le dessin à sa taille
   new ResizeObserver(() => {
     clearTimeout(timer);
