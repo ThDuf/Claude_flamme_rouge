@@ -65,6 +65,20 @@ const PLACES = {
     ports: [{ quay: [[10.8, -0.6], [10.8, -7.2], [13.8, -7.2]], light: "#16a34a",
               boats: [{ at: [12.1, -4.6], turn: 0.15, hull: "#1d4ed8", sail: true }, { at: [12.9, -6.0], turn: -0.2, hull: "#f8fafc" },
                       { at: [9.5, -5.4], turn: 0.05, hull: "#b91c1c" }] }],
+    // des voiliers autour de l'île : chacun fait le tour d'une ellipse (`r` : ses demi-axes), à `speed` cases/s
+    // (négatif : dans l'autre sens)
+    sailboats: [{ at: [-18, 10], r: [4, 6], speed: 0.5, hull: "#f8fafc" }, { at: [-20, 31], r: [5, 8], speed: -0.6, hull: "#1d4ed8" },
+                { at: [-17, 47], r: [6, 4], speed: 0.55, hull: "#b91c1c" }, { at: [4, 55], r: [7, 4], speed: -0.5, hull: "#f8fafc" },
+                { at: [25, 56], r: [8, 4], speed: 0.65, hull: "#0f766e" }, { at: [48, 51], r: [6, 4], speed: 0.5, hull: "#f8fafc" },
+                { at: [63, 33], r: [5, 7], speed: -0.6, hull: "#b45309" }, { at: [46, 13], r: [6, 4], speed: 0.55, hull: "#f8fafc" },
+                { at: [29, 7], r: [6, 5], speed: -0.45, hull: "#be185d" }, { at: [8, -35], r: [7, 4], speed: 0.6, hull: "#f8fafc" },
+                { at: [-14, -24], r: [6, 4], speed: -0.55, hull: "#1d4ed8" }, { at: [-32, -14], r: [5, 5], speed: 0.6, hull: "#f8fafc" },
+                { at: [-36, 14], r: [5, 6], speed: -0.5, hull: "#b91c1c" }],
+    // le bac : il vient du large jusqu'au bout de la jetée (le point `dock` de sa route), attend, repart et disparaît
+    ferry: { route: [[100, -52], [70, -36], [42, -20], [26, -11], [18, -8.8], [12.6, -8.75], [7, -8.9], [0, -11.5], [-3, -17],
+                     [4, -22.5], [24, -26], [60, -38], [100, -60]], dock: 5, arrive: 34, wait: 12, leave: 40, away: 24 },
+    // le fort Boyard, en pleine mer, au large des phares
+    seaForts: [{ at: [-47, -2.5], turn: 0.25 - Math.PI / 2 }],
     // un coucher de soleil sur la mer, à l'ouest : ciel violet → rose → orange, lumière dorée rasante, ombres longues
     ambiance: {
       sky: [[0, "#2a1d4f"], [0.35, "#7a3b74"], [0.6, "#d4646a"], [0.8, "#f39a5a"], [1, "#ffd08a"]],
@@ -276,6 +290,19 @@ class Place {
     }
     this.boats = [];
     for (const port of this.def.ports || []) group.add(this.port(port));
+    this.sailing = (this.def.sailboats || []).map((def, n) => {
+      const boat = this.sailboat(def);
+      boat.rotation.order = "YXZ"; // le cap d'abord, puis le tangage et la gîte dans le repère du bateau
+      group.add(boat);
+      return { boat, def, phase: n * 1.9 };
+    });
+    if (this.def.ferry) group.add(this.ferryTrip(this.def.ferry));
+    for (const f of this.def.seaForts || []) {
+      const fort = this.seaFort();
+      fort.position.set(f.at[0], SEA_LEVEL, -f.at[1]);
+      fort.rotation.y = f.turn;
+      group.add(fort);
+    }
     if (this.def.newlyweds) group.add(this.newlyweds(road, T));
     for (const f of this.def.forts || []) {
       const fort = this.fort();
@@ -534,6 +561,236 @@ class Place {
     return group;
   }
 
+  // un voilier : la coque d'un bateau du port, avec une grand-voile et un foc, un peu plus grand pour se voir de loin
+  sailboat(def) {
+    const group = this.boat({ hull: def.hull, sail: true }); // la coque, le mât et le foc
+    const main = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.22, -0.02), new THREE.Vector3(0, 1.22, -0.02), new THREE.Vector3(0.16, 0.26, -0.6)]),
+      new THREE.MeshLambertMaterial({ color: "#fffdf5", side: THREE.DoubleSide }));
+    main.geometry.computeVertexNormals();
+    main.castShadow = true;
+    group.add(main);
+    group.scale.setScalar(1.35);
+    return group;
+  }
+
+  // le bac : une longue coque, deux ponts vitrés, la passerelle, la cheminée, les radeaux, et son sillage
+  ferry() {
+    const group = new THREE.Group(), materials = [];
+    const mat = (color, extra = {}) => {
+      const m = new THREE.MeshLambertMaterial({ color, transparent: true, ...extra }); // transparent : il s'efface au large
+      materials.push(m);
+      return m;
+    };
+    const add = (geo, m, x, y, z) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.renderOrder = 3; // après la mer, pour s'effacer sur elle
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const box = (w, h, l, m, x, y, z) => add(new THREE.BoxGeometry(w, h, l), m, x, y + h / 2, z);
+    const hull = (w, h, m, y) => { // une coque de 5 cases, la proue vers +z
+      const o = new THREE.Shape();
+      o.moveTo(-w * 0.85, -2.5);
+      o.lineTo(w * 0.85, -2.5);
+      o.quadraticCurveTo(w, -2.4, w, -2);
+      o.lineTo(w, 1.2);
+      o.quadraticCurveTo(w * 0.9, 2.1, 0, 2.6);
+      o.quadraticCurveTo(-w * 0.9, 2.1, -w, 1.2);
+      o.lineTo(-w, -2);
+      o.quadraticCurveTo(-w, -2.4, -w * 0.85, -2.5);
+      const g = new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false });
+      g.rotateX(Math.PI / 2); // l'épaisseur vers le bas
+      add(g, m, 0, y + h, 0);
+    };
+    const navy = mat("#1e3a6e"), white = mat("#f8fafc"), glass = mat("#26384f"), deck = mat("#8a9aa8"), red = mat("#c0392b"),
+      orange = mat("#f97316");
+    hull(0.8, 0.1, red, -0.06); // la ligne de flottaison
+    hull(0.84, 0.42, navy, 0.04);
+    hull(0.86, 0.06, white, 0.46); // le liston
+    hull(0.78, 0.03, deck, 0.51);
+    box(1.36, 0.42, 3.0, white, 0, 0.52, -0.5); // le premier pont…
+    box(1.38, 0.16, 2.7, glass, 0, 0.68, -0.5);
+    box(1.44, 0.05, 3.2, white, 0, 0.94, -0.5);
+    box(1.1, 0.36, 1.7, white, 0, 0.99, -0.2); // … le second…
+    box(1.12, 0.15, 1.5, glass, 0, 1.12, -0.2);
+    box(1.18, 0.05, 1.85, white, 0, 1.35, -0.2);
+    box(0.8, 0.3, 0.5, white, 0, 1.4, 0.3); // … et la passerelle
+    box(0.82, 0.14, 0.45, glass, 0, 1.5, 0.34);
+    add(new THREE.CylinderGeometry(0.16, 0.19, 0.5, 14), red, 0, 1.64, -0.55); // la cheminée
+    add(new THREE.CylinderGeometry(0.165, 0.165, 0.1, 14), navy, 0, 1.86, -0.55);
+    add(new THREE.CylinderGeometry(0.015, 0.02, 0.7, 6), white, 0, 2.0, 0.2); // le mât
+    for (const x of [-0.66, 0.66]) for (const z of [-1.4, -0.95]) { // les radeaux de sauvetage
+      const raft = add(new THREE.CapsuleGeometry(0.08, 0.2, 3, 8), orange, x, 1.06, z);
+      raft.rotation.x = Math.PI / 2;
+    }
+    box(0.7, 0.04, 0.6, deck, 0, 0.56, 1.95); // la rampe de la proue
+    // le sillage : deux traînées d'écume en V, qui s'éteignent vers l'arrière
+    const points = [], colors = [], bright = [1, 1, 1, 1], gone = [1, 1, 1, 0];
+    for (const side of [-1, 1]) {
+      const a = [side * 0.55, 0.02, -2.2], b = [side * 0.8, 0.02, -2.2], c = [side * 1.5, 0.02, -6.5], d = [side * 1.15, 0.02, -6.5];
+      points.push(...a, ...b, ...c, ...a, ...c, ...d);
+      colors.push(...bright, ...bright, ...gone, ...bright, ...gone, ...gone);
+    }
+    const trail = new THREE.BufferGeometry();
+    trail.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+    trail.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4)); // la 4e valeur : l'opacité
+    const wake = new THREE.Mesh(trail, new THREE.MeshBasicMaterial({
+      color: FOAM, transparent: true, vertexColors: true, side: THREE.DoubleSide, depthWrite: false }));
+    wake.renderOrder = 2;
+    group.add(wake);
+    group.scale.setScalar(1.05);
+    return { group, materials, wake };
+  }
+
+  // la route du bac : une courbe du large au quai puis du quai au large
+  ferryTrip(def) {
+    const ferry = this.ferry(), n = def.route.length - 1, cuts = n * 40;
+    const curve = new THREE.CatmullRomCurve3(def.route.map(([x, y]) => new THREE.Vector3(x, SEA_LEVEL, -y)), false, "centripetal");
+    curve.arcLengthDivisions = cuts;
+    const lengths = curve.getLengths(cuts);
+    ferry.group.rotation.order = "YXZ";
+    // la part du chemin déjà faite à quai
+    this.ferryRide = { ...ferry, def, curve, dock: lengths[def.dock * 40] / lengths[cuts] };
+    return ferry.group;
+  }
+
+  // le bac à l'instant t : il arrive en ralentissant, attend à quai, repart, et n'est plus là un moment
+  // (sans animation, t = 0 : il est à quai)
+  moveFerry(t) {
+    const { group, materials, wake, def, curve, dock } = this.ferryRide;
+    const total = def.arrive + def.wait + def.leave + def.away;
+    let s = t ? t % total : def.arrive, u = dock, move = 0, show = 1;
+    if (s < def.arrive) {
+      const f = s / def.arrive;
+      u = dock * (1 - (1 - f) * (1 - f));
+      move = 1 - f;
+      show = smooth(0, 5, s);
+    } else if ((s -= def.arrive + def.wait) > 0) {
+      const f = Math.min(s / def.leave, 1);
+      u = dock + (1 - dock) * f * f;
+      move = f;
+      show = 1 - smooth(def.leave - 8, def.leave, s);
+    }
+    group.visible = show > 0.01;
+    if (!group.visible) return;
+    const p = curve.getPointAt(u), d = curve.getTangentAt(u);
+    group.position.set(p.x, SEA_LEVEL + 0.015 * Math.sin(t * 0.9), p.z);
+    group.rotation.y = Math.atan2(d.x, d.z);
+    group.rotation.z = 0.012 * Math.sin(t * 0.8);
+    for (const m of materials) m.opacity = show;
+    wake.material.opacity = 0.5 * show * Math.min(move * 2.5, 1);
+  }
+
+  // le fort Boyard : un ovale de pierre posé sur ses rochers, trois étages d'arcades autour d'une cour, une terrasse
+  // et sa vigie
+  seaFort() {
+    const group = new THREE.Group(), A = 2.45, R = 2.05, H = 2.6; // demi-longueur des façades droites, rayon des bouts, hauteur
+    const stone = new THREE.MeshLambertMaterial({ color: STONE }), dark = new THREE.MeshLambertMaterial({ color: STONE_DARK });
+    const oval = (r, hole) => {
+      const trace = (o) => {
+        o.moveTo(-A, -o.r);
+        o.lineTo(A, -o.r);
+        o.absarc(A, 0, o.r, -Math.PI / 2, Math.PI / 2, false);
+        o.lineTo(-A, o.r);
+        o.absarc(-A, 0, o.r, Math.PI / 2, Math.PI * 1.5, false);
+        return o;
+      };
+      const shape = trace(Object.assign(new THREE.Shape(), { r }));
+      if (hole) shape.holes.push(trace(Object.assign(new THREE.Path(), { r: hole })));
+      return shape;
+    };
+    const ring = (r, hole, y, h, m) => {
+      const g = new THREE.ExtrudeGeometry(oval(r, hole), { depth: h, bevelEnabled: false, curveSegments: 24 });
+      g.rotateX(-Math.PI / 2); // l'épaisseur vers le haut
+      const mesh = new THREE.Mesh(g, m);
+      mesh.position.y = y;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const bottom = SEA_FLOOR - SEA_LEVEL;
+    ring(R + 0.6, 0, bottom, 0.2 - bottom, dark); // le socle
+    ring(R, R - 0.8, 0.2, H, stone); // les murs, autour de la cour
+    ring(R - 0.8, 0, 0.2, 0.15, dark); // la cour
+    ring(R + 0.07, R - 0.1, 0.2, 0.14, dark); // les bandeaux entre les étages, et la corniche
+    ring(R + 0.04, R - 0.1, 1.03, 0.07, dark);
+    ring(R + 0.04, R - 0.1, 1.8, 0.07, dark);
+    ring(R + 0.1, R - 0.12, H + 0.1, 0.12, dark);
+    ring(R, R - 0.14, H + 0.2, 0.18, stone); // le parapet
+    // le tour du mur : le point à la distance s, et sa normale
+    const straight = 2 * A, round = Math.PI * R, perimeter = 2 * (straight + round);
+    const along = (s) => {
+      if (s < straight) return [-A + s, -R, 0, -1];
+      s -= straight;
+      if (s < round) { const a = -Math.PI / 2 + s / R; return [A + R * Math.cos(a), R * Math.sin(a), Math.cos(a), Math.sin(a)]; }
+      s -= round;
+      if (s < straight) return [A - s, R, 0, 1];
+      s -= straight;
+      const a = Math.PI / 2 + s / R;
+      return [-A + R * Math.cos(a), R * Math.sin(a), Math.cos(a), Math.sin(a)];
+    };
+    const arch = new THREE.Shape();
+    arch.moveTo(-0.12, 0);
+    arch.lineTo(0.12, 0);
+    arch.lineTo(0.12, 0.26);
+    arch.absarc(0, 0.26, 0.12, 0, Math.PI, false);
+    arch.lineTo(-0.12, 0);
+    const bays = Math.round(perimeter / 0.5), floors = [0.5, 1.22, 2.0], m = new THREE.Object3D();
+    const windows = new THREE.InstancedMesh(new THREE.ShapeGeometry(arch, 8), new THREE.MeshLambertMaterial({ color: "#3a3029" }),
+                                            bays * floors.length);
+    for (let k = 0; k < bays; k++) {
+      const [x, y, nx, ny] = along(((k + 0.5) * perimeter) / bays);
+      floors.forEach((h, i) => {
+        m.position.set(x + nx * 0.02, h, -(y + ny * 0.02));
+        m.rotation.y = Math.atan2(nx, -ny); // face au large
+        m.updateMatrix();
+        windows.setMatrixAt(k * floors.length + i, m.matrix);
+      });
+    }
+    group.add(windows);
+    // les rochers du pied, et l'écume autour
+    const count = 64;
+    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0),
+                                          new THREE.MeshLambertMaterial({ color: CLIFF_ROCK, flatShading: true }), count);
+    for (let k = 0; k < count; k++) {
+      const [x, y, nx, ny] = along(((k + rnd(k * 1.7) * 0.8) * perimeter) / count), off = 0.45 + rnd(k * 2.3) * 0.5;
+      const size = 0.18 + rnd(k * 3.9) * 0.2;
+      m.position.set(x + nx * off, 0.03 + (rnd(k * 5.3) - 0.5) * 0.1, -(y + ny * off));
+      m.rotation.set(k, k * 2.1, k * 0.7);
+      m.scale.set(size, size * 0.8, size);
+      m.updateMatrix();
+      rocks.setMatrixAt(k, m.matrix);
+    }
+    rocks.castShadow = true;
+    group.add(rocks);
+    const foam = new THREE.Mesh(new THREE.ShapeGeometry(oval(R + 1.25, R + 0.5), 24).rotateX(-Math.PI / 2), this.foamMat);
+    foam.position.y = 0.015;
+    foam.renderOrder = 2;
+    group.add(foam);
+    const add = (geo, mat, x, y, z) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      group.add(mesh);
+    };
+    // la vigie, sur la terrasse, et son drapeau
+    const top = 0.2 + H, vx = A + R - 0.45;
+    add(new THREE.CylinderGeometry(0.2, 0.24, 0.8, 12), stone, vx, top + 0.4, 0);
+    add(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), dark, vx, top + 0.82, 0);
+    add(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12), stone, vx, top + 0.95, 0);
+    add(new THREE.ConeGeometry(0.22, 0.2, 12), new THREE.MeshLambertMaterial({ color: ROOFS[1] }), vx, top + 1.16, 0);
+    add(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 6), new THREE.MeshLambertMaterial({ color: "#444444" }), -vx, top + 0.55, 0);
+    ["#1f4fa8", "#f5f5f5", "#d0312d"].forEach((color, i) => {
+      add(new THREE.BoxGeometry(0.16, 0.32, 0.01), new THREE.MeshLambertMaterial({ color }), -vx + 0.1 + i * 0.16, top + 0.92, 0);
+    });
+    return group;
+  }
+
   // deux faisceaux opposés qui partent de la lanterne ; chacun en deux morceaux : jusqu'au panneau rouge de l'autre
   // phare (`screen`), puis au-delà, la partie qui se teinte de rouge quand le faisceau passe à travers le panneau
   beams(lit, screen) {
@@ -673,7 +930,7 @@ class Place {
     return group;
   }
 
-  // les faisceaux du phare tournent, l'écume va et vient, les bateaux se balancent
+  // les faisceaux du phare tournent, l'écume va et vient, les bateaux se balancent, les voiliers et le bac naviguent
   update(t) {
     (this.lights || []).forEach((lamp) => { lamp.material.emissiveIntensity = 1.2; });
     if (this.beam) {
@@ -701,6 +958,13 @@ class Place {
       boat.rotation.z = 0.05 * Math.sin(t * 1.1 + p);
       boat.rotation.x = 0.03 * Math.sin(t * 0.9 + p * 0.7);
     });
+    (this.sailing || []).forEach(({ boat, def, phase }) => { // les voiliers, sur leur ellipse, penchés par le vent
+      const [rx, ry] = def.r, a = phase + (t * def.speed) / ((rx + ry) / 2), way = Math.sign(def.speed);
+      boat.position.set(def.at[0] + rx * Math.cos(a), SEA_LEVEL - 0.02 + 0.03 * Math.sin(t * 1.2 + phase), -(def.at[1] + ry * Math.sin(a)));
+      boat.rotation.set(0.04 * Math.sin(t * 0.9 + phase), Math.atan2(-rx * Math.sin(a) * way, -ry * Math.cos(a) * way),
+                        0.1 + 0.05 * Math.sin(t * 1.1 + phase), "YXZ");
+    });
+    if (this.ferryRide) this.moveFerry(t);
     (this.couple || []).forEach((person, n) => { person.rotation.z = 0.05 * Math.sin(t * 2.2 + n * 1.5); }); // ils se balancent
   }
 }
