@@ -8,6 +8,7 @@ const LABEL_ON_FILL = ["#fff", "#fff", "#000", "#000", "#000", "#000"];
 const POLL_MS = 600;
 // téléphone tenu droit (mêmes conditions que dans style.css) : plateau en haut, cartes et bouton fixés en bas
 const PHONE = window.matchMedia("(max-width: 700px) and (orientation: portrait)");
+const DESKTOP = window.matchMedia("(min-width: 1000px)"); // ordinateur (comme dans style.css)
 
 // ------------------------------------------------------------------ réseau
 
@@ -1199,6 +1200,8 @@ function frame(now) {
 
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
+  const log = $("log"); // mesuré avant de changer la main : elle fait varier la hauteur du journal
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
   // même état redessiné à une autre taille pendant un déplacement : il continue sur le nouveau dessin
   if (session.anim && session.anim.version === session.version) session.anim.race = race;
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
@@ -1262,7 +1265,8 @@ function renderRace(state, previousVersion, hadRace) {
   } else if (race.hands.length) { // choix simultané : une main par coureur, validées ensemble
     renderHands(team != null ? { ...race, hands: race.hands.filter((h) => h.team === team) } : race);
   } else {
-    $("hand-title").textContent = state.me.team == null ? "Tu regardes la course (spectateur)." :
+    $("hand-title").textContent = race.finished && DESKTOP.matches ? "Course terminée." :
+      state.me.team == null ? "Tu regardes la course (spectateur)." :
       race.phase === "choose" ? "Tes cartes sont posées. En attente des autres joueurs…" :
       race.phase === "breakaway" ? "En attente des autres joueurs…" :
       "Tes mains apparaîtront au prochain tour.";
@@ -1287,8 +1291,6 @@ function renderRace(state, previousVersion, hadRace) {
   renderTourInfo(race);
 
   // journal
-  const log = $("log");
-  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
   log.innerHTML = "";
   for (const line of race.log) {
     const div = el("div", { class: line.heading ? "heading" : "" }, line.text);

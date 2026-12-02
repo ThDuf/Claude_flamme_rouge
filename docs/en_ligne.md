@@ -62,7 +62,10 @@ qui rejoint avec le code.
   molette = zoom ; les caméras peloton, tête de course et tous les coureurs suivent le groupe. La météo y
   est en 3D : nuage, pluie, éclaboussures et route mouillée ; filets de vent et manche à air
   tournée dans le sens du vent. Dans le salon, le même bouton montre en 3D le parcours choisi.
-- Sur un grand écran (1500 px et plus) : la main à gauche du plateau, le bouton d'action et le journal à droite. Three.js est servi par le site
+- Sur un ordinateur (fenêtre de 1000 px de large et plus, 500 px de haut au moins), le salon et la course tiennent dans la
+  fenêtre, sans défiler : la main à gauche du plateau, le journal et le bouton d'action dessous ; sur un grand écran
+  (1500 px et plus), ces deux-là passent à droite, et la caméra, les boutons et les cartes du tour vont sous la main.
+  Three.js est servi par le site
   lui-même (`online/static/vendor/`) : la 3D marche aussi sans internet, en local.
 - Caméra : une barre à quatre crans, tête de course, peloton, tous les coureurs (dans le cadre, avec les
   5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
