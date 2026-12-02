@@ -1309,7 +1309,9 @@ export function createBoard3D(container, colors) {
     labels.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (road && !follow && !handled) frameView("", [], true); // la vue d'ensemble suit la taille du cadre
+    if (!road || handled) return;
+    if (follow) lastFollowKey = ""; // un groupe suivi : recadré à la prochaine image, avec les bonnes proportions
+    else frameView("", [], true); // la vue d'ensemble suit la taille du cadre
   }
   new ResizeObserver(resize).observe(container);
 

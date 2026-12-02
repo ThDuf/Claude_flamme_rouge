@@ -92,6 +92,8 @@ canvas { display: block; width: 100%; height: auto; }
 #map-layer.dragging { cursor: grabbing; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tools { margin: 10px 0; }
+.view-tools { display: contents; }
+.phone-only { display: none; }
 .segmented { display: flex; gap: 4px; }
 /* barre de la caméra : quatre colonnes, un cran au milieu de chacune ; l'icône est posée sur le curseur */
 .camera { --thumb: 34px; --stop: 3; position: relative; flex: 1 1 420px; max-width: 560px; min-width: 0; }
@@ -236,7 +238,8 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .editor-link { margin-top: 8px; }
 
 /* vue 3D (board3d.js) : par-dessus la carte 2D, à la même taille */
-.board3d { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+/* isolation : les étiquettes des coureurs (z-index posés par CSS2DRenderer) restent sous les panneaux de la page */
+.board3d { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; isolation: isolate; }
 .board3d canvas { display: block; }
 .board3d-labels { position: absolute; inset: 0; pointer-events: none; }
 .rider3d { font: 700 10px/1 system-ui, sans-serif; padding: 2px 4px; border-radius: 3px; white-space: nowrap;
@@ -288,7 +291,7 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .tuto { max-width: 920px; width: 100%; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); border-top: 3px solid var(--brand); }
 .tuto h2 { font-size: 22px; }
 .tuto p { margin: 6px 0; }
-.tuto-decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin: 10px 0; }
+.tuto-decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; margin: 10px 0; }
 .tuto-deck { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel);
              border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .tuto-deck .deck-cards { gap: 5px; }
@@ -303,3 +306,98 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .tuto-phase p { margin: 6px 0 0; color: var(--text); font-size: 14px; }
 .tuto-num { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px;
             font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.tuto-prev, .tuto-next, .tuto-count { display: none; }
+
+/* téléphone (tenu droit ou couché) : le tuto a deux pages, les decks puis les déplacements */
+@media (max-width: 700px), (max-height: 500px) {
+  .tuto-backdrop { padding: 10px 8px; }
+  .tuto { padding: 12px; }
+  .tuto h2 { font-size: 19px; margin-bottom: 4px; }
+  .tuto h3 { margin: 8px 0 4px; }
+  .tuto-decks { gap: 8px; }
+  .tuto-deck { padding: 10px; }
+  .tuto-deck .mini { width: 32px; height: 44px; font-size: 20px; }
+  .tuto-deck .deck-cards { flex-wrap: nowrap; gap: 4px; }
+  .tuto-deck p { margin-bottom: 0; }
+  .tuto-deck > div { flex: 1 1 176px; }
+  .tuto-pic { width: auto; max-width: 170px; flex: 0 1 28vw; min-width: 0; }
+  .tuto-phases { gap: 8px; }
+  .tuto-phase { padding: 10px; }
+  .tuto-fig svg { max-width: 300px; margin: 0 auto; }
+  .tuto-backdrop[data-page="1"] .tuto-page[data-page="2"], .tuto-backdrop[data-page="2"] .tuto-page[data-page="1"],
+  .tuto-backdrop[data-page="1"] :is(#tuto-close, .tuto-hint) { display: none; }
+  .tuto-backdrop[data-page="1"] .tuto-next, .tuto-backdrop[data-page="2"] .tuto-prev { display: inline-block; }
+  .tuto-count { display: inline; }
+  .tuto-buttons { flex-wrap: wrap; }
+  .tuto-hint { flex: 1 1 100%; }
+  .tuto-buttons button.big { padding: 12px 14px; font-size: 16px; }
+}
+
+/* téléphone tenu droit (même condition que PHONE, app.js) : l'écran de course tient dans la fenêtre, sans défiler ;
+   le plateau en haut, les cartes et le bouton en bas, puis la barre Deck / Règles / Journal / Réglages.
+   Écran partagé (body.tv) : inchangé. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .top { height: 42px; padding: 0 12px; align-items: center; gap: 10px; white-space: nowrap; }
+  .logo { font-size: 18px; }
+  .phone-only { display: block; }
+  body:not(.tv) #race.screen { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 0;
+                               height: calc(100vh - 42px); height: calc(100dvh - 42px); min-height: 500px; }
+  body:not(.tv) #race.screen > * { flex: none; margin: 0; }
+  body:not(.tv) #race > .race-head { gap: 8px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; font-size: 13px; }
+  body:not(.tv) #race > .race-head .badge { display: none; } /* l'en-tête donne déjà le tour */
+  body:not(.tv) #race > .race-head .title { font-size: 15px; }
+  body:not(.tv) #race > .race-head #waiting { overflow: hidden; text-overflow: ellipsis; }
+  body:not(.tv) #race > #tour-info { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+  body:not(.tv) #race > .board { flex: 1; min-height: 150px; max-width: none; display: flex; flex-direction: column; }
+  body:not(.tv) #race #map-layer { flex: 1; min-height: 0; background: #1f5a3b; } /* l'herbe continue autour du dessin */
+  body:not(.tv) #race #map, body:not(.tv) #race #map-fx { position: absolute; inset: 0; width: 100%; height: 100%;
+                                                          object-fit: contain; }
+  body:not(.tv) #race > .tools { gap: 6px; }
+  body:not(.tv) #race .camera { flex: 1 1 100%; max-width: none; margin: 0; --thumb: 28px; }
+  body:not(.tv) #race .camera-stops button { font-size: 12px; padding: 1px 2px; }
+  body:not(.tv) #race > #toggle-podium, body:not(.tv) #race > #back-lobby { flex: 1; }
+  body:not(.tv) #race > #revealed { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  body:not(.tv) #race > #revealed.empty, body:not(.tv) #race > #race-error:empty { display: none; }
+  body:not(.tv) #race .race-bottom { display: block; }
+  body:not(.tv) #race .hand { padding: 8px; }
+  body:not(.tv) #race .hand-title { margin-bottom: 6px; font-size: 14px; }
+  body:not(.tv) #race .hand:has(.rider-hand) .hand-title { display: none; } /* le titre de l'écran le dit déjà */
+  body:not(.tv) #race .hand:not(:has(button)) { display: none; } /* rien à choisir : toute la place au plateau */
+  body:not(.tv) #race #my-riders { display: none; } /* dans le panneau Deck */
+  body:not(.tv) #race .cards { min-height: 0; gap: 6px; flex-wrap: nowrap; }
+  body:not(.tv) #race .cards button:not(.validate) { flex: 1; width: auto; height: 60px; padding: 0; }
+  body:not(.tv) #race .cards .bid-riders button:not(.validate) { flex: 1 1 40%; height: 48px; }
+  body:not(.tv) #race .cards button.validate { white-space: normal; }
+  body:not(.tv) #race .rider-hand { display: grid; grid-template-columns: 66px 1fr; gap: 6px; align-items: center;
+                                    margin-bottom: 8px; }
+  body:not(.tv) #race .rider-hand-title { margin: 0; font-size: 12px; line-height: 1.3; }
+  body:not(.tv) #race .race-right { display: block; }
+  body:not(.tv) #race #action { width: 100%; margin-top: 6px; padding: 12px 8px; white-space: normal; }
+  body:not(.tv) #race #action.idle { display: none; }
+
+  /* la barre du bas, et les panneaux qui s'ouvrent au-dessus d'elle */
+  body:not(.tv) #race .side-tabs { position: static; transform: none; flex-direction: row; align-items: stretch; gap: 4px;
+                                   margin: 0 -8px; padding: 4px 8px; border-top: 1px solid var(--border);
+                                   background: var(--panel); order: 9; z-index: 21; }
+  body:not(.tv) #race .deck-tab { flex: 1; writing-mode: horizontal-tb; padding: 9px 2px; border-radius: 6px; font-size: 13px;
+                                  border: 1px solid var(--border); }
+  body:not(.tv) #race .deck-panel { left: 0; width: auto; bottom: 47px; padding: 12px; border-left: none; z-index: 22; }
+  body:not(.tv) #race .log { display: none; }
+  body:not(.tv).log-open #race .log { display: block; position: fixed; left: 0; right: 0; bottom: 47px; height: 50vh;
+                                      z-index: 20; border-radius: 10px 10px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
+  body:not(.tv) #race .view-tools { display: none; }
+  body:not(.tv).view-open #race .view-tools { display: flex; flex-wrap: wrap; gap: 8px; position: fixed; left: 0; right: 0;
+                                              bottom: 47px; z-index: 20; padding: 14px; background: var(--card);
+                                              border-top: 1px solid var(--border); border-radius: 10px 10px 0 0;
+                                              box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
+}
+/* petit téléphone, ou barres du navigateur affichées : la carte passe avant le profil */
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 640px) {
+  body:not(.tv) #race #profile-layer { display: none; }
+  body:not(.tv) #race > .board { min-height: 120px; }
+  body:not(.tv) #race .camera { --thumb: 22px; }
+  body:not(.tv) #race .camera-stops button { font-size: 11px; line-height: 1.1; }
+  body:not(.tv) #race .cards button:not(.validate) { height: 48px; }
+  body:not(.tv) #race .cards button.validate, body:not(.tv) #race #action { padding: 8px; font-size: 16px; }
+  body:not(.tv) #race .rider-hand { margin-bottom: 4px; }
+}

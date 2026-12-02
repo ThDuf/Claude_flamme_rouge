@@ -21,7 +21,7 @@ if __package__ in (None, ""):  # lancé comme un script : le dossier du jeu doit
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from online import editor_api  # noqa: E402
-from online.rooms import SEAT_KINDS, TEAM_COLORS, Lobby, OnlineError, Player, parse_iso, parse_view  # noqa: E402
+from online.rooms import SEAT_KINDS, TEAM_COLORS, Lobby, OnlineError, Player, parse_iso, parse_phone, parse_view  # noqa: E402
 from flamme_rouge.extensions import EXTENSIONS  # noqa: E402
 from flamme_rouge import palette as pal  # noqa: E402
 from flamme_rouge.boardview import (  # noqa: E402
@@ -99,7 +99,7 @@ class Api:
                 scene = str(scene)[:200] if scene is not None else None
                 if since == room.version:
                     return {"same": True, "version": room.version}
-                state = room.state(player, camera, view, iso, scene)
+                state = room.state(player, camera, view, iso, scene, parse_phone(query.get("phone")))
                 where = "race" if "race" in state else "lobby" if "lobby" in state else None
                 road = state[where].pop("scene", None) if where else None
                 state = compact(state)

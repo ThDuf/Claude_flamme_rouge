@@ -45,6 +45,9 @@ TEAM_COLORS = ["rouge", "bleue", "verte", "jaune", "rose", "blanche"]
 SEAT_PLAYER, SEAT_AI = "joueur", "ia"  # une place : un joueur (ou l'IA si personne ne la prend), l'IA, ou un fantôme
 SEAT_KINDS = {SEAT_PLAYER: "Joueur", SEAT_AI: "IA", TEAM_PELOTON: "Équipe Peloton", TEAM_MUSCLE: "Équipe Muscle"}
 PROFILE_H = 100
+# téléphone tenu droit : un plateau moins large, donc moins réduit à l'écran ; sa hauteur suit la place disponible
+PHONE_W, PHONE_PROFILE_H = 520, 90
+PHONE_H_MIN, PHONE_H_MAX, PHONE_H_STEP = 200, 800, 40
 PREVIEW_W, PREVIEW_H, PREVIEW_PROFILE_H = 700, 300, 110
 MAX_ROOMS, MAX_PLAYERS, NAME_MAX = 30, 12, 20
 ROOM_IDLE_SECONDS = 6 * 3600  # un salon sans activité depuis 6 h est oublié
@@ -157,6 +160,18 @@ def parse_view(text) -> Optional[tuple]:
     if not all(math.isfinite(v) for v in (scale, x, y)) or abs(x) > 1e5 or abs(y) > 1e5 or scale <= 0:
         return None
     return round(min(max(scale, MIN_SCALE), MAX_SCALE), 2), round(x, 2), round(y, 2)
+
+
+def parse_phone(text) -> Optional[int]:
+    """La hauteur de carte demandée par un téléphone, bornée et arrondie (peu de dessins différents à garder en
+    mémoire) ; None (vide ou illisible) : le plateau ordinaire."""
+    try:
+        height = float(text or "nan")
+    except ValueError:
+        return None
+    if not math.isfinite(height):
+        return None
+    return min(max(round(height / PHONE_H_STEP) * PHONE_H_STEP, PHONE_H_MIN), PHONE_H_MAX)
 
 
 def clean_name(name) -> str:
@@ -490,8 +505,9 @@ class Room:
     # ------------------------------------------------------------------ état envoyé au navigateur
 
     def state(self, player: Player, camera: str = "", view: Optional[tuple] = None, iso=None,
-              scene: Optional[str] = None) -> dict:
-        """`scene` : la scène 3D que le navigateur a déjà (son `scene_id`, "-" s'il n'en a pas, None sans vue 3D) ;
+              scene: Optional[str] = None, phone: Optional[int] = None) -> dict:
+        """`phone` : sur un téléphone tenu droit, la hauteur de la carte (pour une largeur PHONE_W) ; sinon None.
+        `scene` : la scène 3D que le navigateur a déjà (son `scene_id`, "-" s'il n'en a pas, None sans vue 3D) ;
         la route du parcours choisi (salon) ou de la course part avec l'état seulement s'il ne l'a pas."""
         self.touched = time.monotonic()
         base = {
@@ -510,7 +526,7 @@ class Room:
         elif self.stage_result is not None:
             base["tour_results"] = self._tour_results_state()
         else:
-            base["race"] = self._race_state(player, camera, view, iso)
+            base["race"] = self._race_state(player, camera, view, iso, phone)
             if scene is not None and scene != base["race"]["scene_id"]:
                 if self._scene is None:
                     self._scene = build_scene(self.game.track, self._scene_name())
@@ -553,34 +569,36 @@ class Room:
             "max_teams": SIMPLE_MAX_TEAMS if self.simple_menu else None,
         }
 
-    def _race_state(self, player: Player, camera: str, view: Optional[tuple] = None, iso=None) -> dict:
+    def _race_state(self, player: Player, camera: str, view: Optional[tuple] = None, iso=None,
+                    phone: Optional[int] = None) -> dict:
         """`view` : cadrage libre (échelle, x, y) choisi à la souris dans le navigateur ; sinon la caméra.
         `iso` : vue 3D isométrique — None (carte plate), "auto" (la rotation qui montre le parcours le plus grand)
         ou un angle en degrés."""
         g, ctl = self.game, self.ctl
         rider = ctl.current_rider
+        width, height, profile_h = (PHONE_W, phone, PHONE_PROFILE_H) if phone else (BOARD_W, MAP_H, PROFILE_H)
         angle = None
         if iso is not None:
-            angle = best_angle(g.track, BOARD_W, MAP_H) if iso == "auto" else float(iso) % 360
+            angle = best_angle(g.track, width, height) if iso == "auto" else float(iso) % 360
         proj = projection(g.track, angle) if angle is not None else None
-        key = ("race", view if view is not None else camera, angle)
+        key = ("race", view if view is not None else camera, angle, phone)
         if key not in self._cache:  # la même image pour tous ceux qui ont le même cadrage
             if len(self._cache) > MAX_CACHED_VIEWS:  # beaucoup de zooms différents : on repart de zéro
                 self._cache.clear()
             if view is None:
-                view = follow_view(g, camera, proj=proj) if camera in (FOLLOW_PELOTON, FOLLOW_HEAD, FOLLOW_ALL) \
-                    else None
+                view = follow_view(g, camera, width, height, proj) \
+                    if camera in (FOLLOW_PELOTON, FOLLOW_HEAD, FOLLOW_ALL) else None
             shared = {
-                "view": list(view or map_transform(g, proj=proj)),  # le cadrage utilisé : point de départ des zooms
+                "view": list(view or map_transform(g, width=width, height=height, proj=proj)),  # le cadrage utilisé : point de départ des zooms
                 "iso_angle": angle,
-                "map": map_primitives(g, rider, view=view, proj=proj),
+                "map": map_primitives(g, rider, width=width, height=height, view=view, proj=proj),
                 # le profil de course : sans écritures, sauf le nom des groupes
-                "profile": profile_primitives(g.track, BOARD_W, PROFILE_H, riders=g.riders, weather=g.weather, text=False,
+                "profile": profile_primitives(g.track, width, profile_h, riders=g.riders, weather=g.weather, text=False,
                                               jerseys=g.jerseys),
                 # pour les animations du navigateur : la route sans coureurs, sa géométrie, celle du profil
-                "map_base": map_primitives(g, view=view, draw_riders=False, proj=proj),
-                "geo": road_geometry(g, view, proj=proj),
-                "profile_geo": profile_geometry(g.track, BOARD_W, PROFILE_H),
+                "map_base": map_primitives(g, width=width, height=height, view=view, draw_riders=False, proj=proj),
+                "geo": road_geometry(g, view, width, height, proj),
+                "profile_geo": profile_geometry(g.track, width, profile_h),
                 "riders": [{"name": r.name, "team": r.team, "position": r.position, "lane": r.lane,
                             "crashed": r.crashed} for r in g.riders],
                 "anim": self.last_anim,
@@ -590,10 +608,10 @@ class Room:
             }
             if ctl.phase == FINISHED:
                 names = [self.team_label(t) for t in range(len(g.team_types))]
-                shared["podium"] = podium_primitives(g, BOARD_W, MAP_H, 8.0, names)
+                shared["podium"] = podium_primitives(g, width, height, 8.0, names)
                 # pour revoir la course : le profil sans les coureurs (la page les place selon la relecture) et
                 # les positions de chaque coureur à chaque étape (départ, mouvements, aspirations)
-                shared["profile_base"] = profile_primitives(g.track, BOARD_W, PROFILE_H, weather=g.weather, text=False)
+                shared["profile_base"] = profile_primitives(g.track, width, profile_h, weather=g.weather, text=False)
                 shared["history"] = [{"label": label, "pos": {r.name: [p, lane] for r, (p, lane) in where.items()}}
                                      for label, where in ctl.history]
             self._cache[key] = shared
@@ -658,7 +676,7 @@ class Room:
             "teams": [self.team_label(t) for t in range(len(g.team_types))],
             "finished": ctl.phase == FINISHED,
             "winner": self._winner_text(),
-            "size": [BOARD_W, MAP_H, PROFILE_H],
+            "size": [width, height, profile_h],
             "tour": self._tour_race_info(),
             "scene_id": f"course:{self.scene_id}",
             "simple_menu": self.simple_menu,  # menu simple : la course aussi, en 3D seulement
