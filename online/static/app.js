@@ -16,6 +16,7 @@ const session = { code: null, token: null, version: 0, camera: "", showPodium: t
                   anim: null, playedAnim: null, animate: true,
                   view: null, // cadrage libre [échelle, x, y] (molette, ＋/－, glisser) ; null = caméra
                   iso: true, // vue 3D (par défaut, board3d.js) : la route arrive une fois par course (scene)
+                  drawn3d: { race: false, preview: false }, // une première image 3D est dessinée (sinon : la roue)
                   scene: null, // {id, data} : la route 3D reçue du serveur (parcours du salon ou course)
                   board3d: null, previewBoard: null, // les vues Three.js de la course et du salon, une fois chargées
                   replay: { t: 0, playing: false, last: 0 }, // revoir la course : position dans l'historique
@@ -390,7 +391,9 @@ function renderLobby(state) {
   const [w, h, ph] = lobby.preview_size;
   paint($("preview"), lobby.preview.map, w, h);
   paint($("preview-profile"), lobby.preview.profile, w, ph);
-  $("preview3d").classList.toggle("hidden", !showPreview3d());
+  const shown3d = showPreview3d();
+  $("preview3d").classList.toggle("hidden", !shown3d);
+  setLoading3d("preview3d", session.iso && !(shown3d && session.drawn3d.preview));
   $("lobby-details").textContent = `${lobby.parcours_label} · ${lobby.details}`;
   $("start").classList.toggle("hidden", !host);
   renderTourSettings(lobby, host);
@@ -1031,6 +1034,8 @@ function load3d() { // Three.js (vendor/) : chargé seulement pour la vue 3D
       store("fr-iso", "0");
       paintIsoButton();
       endOpening();
+      drawBoard(); // la 2D prend la place de la roue
+      if (session.state && session.state.lobby) renderLobby(session.state);
       showError("race-error", "La vue 3D n'a pas pu se charger (navigateur sans WebGL ?) : retour au plan.");
     });
   }
@@ -1042,6 +1047,19 @@ function paintIsoButton() {
     $(id).classList.toggle("on", session.iso);
     $(id).textContent = (session.iso ? "✓ " : "") + "Vue 3D";
   }
+}
+
+// la roue de la page de chargement, sur le plateau tant que la 3D n'a pas dessiné sa première image (jamais la 2D)
+function setLoading3d(id, on) {
+  const layer = $(id).parentElement;
+  let box = layer.querySelector(".loading3d");
+  if (!box && !on) return;
+  if (!box) {
+    box = el("div", { class: "loading3d", role: "status", "aria-label": "Chargement" },
+      $("opening").querySelector(".wheel").cloneNode(true));
+    layer.append(box);
+  }
+  box.classList.toggle("hidden", !on);
 }
 
 // l'aperçu 3D du parcours choisi, dans le salon
@@ -1061,7 +1079,9 @@ function drawBoard() {
   const podium = race.finished && race.podium && session.showPodium;
   if (session.anim || replayActive(race)) paint($("map"), (session.anim ? session.anim.race : race).map_base, w, h);
   else paint($("map"), podium ? race.podium : race.map, w, h);
-  $("map3d").classList.toggle("hidden", !show3d());
+  const shown3d = show3d();
+  $("map3d").classList.toggle("hidden", !shown3d);
+  setLoading3d("map3d", session.iso && !(podium && !session.anim) && !(shown3d && session.drawn3d.race));
   // menu simple : jamais la carte 2D (rien tant que la 3D charge), sauf pour le podium, dessiné sur elle
   $("map").style.visibility = race.simple_menu && !podium ? "hidden" : "";
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
@@ -1181,6 +1201,7 @@ function frame(now) {
   if (opening() && state && !(state.lobby && session.iso)) endOpening(); // pas de vue 3D à attendre
   if (state && state.lobby && !$("lobby").classList.contains("hidden") && showPreview3d()) { // aperçu 3D du salon
     session.previewBoard.draw({ list: [], rest: [], follow: "", zones: [], t, animate: session.animate });
+    if (!session.drawn3d.preview) { session.drawn3d.preview = true; setLoading3d("preview3d", false); }
     if (opening()) endOpening(); // la première image 3D est dessinée : le salon est complet
     return;
   }
@@ -1226,6 +1247,7 @@ function frame(now) {
     session.board3d.draw({ list: riderList(shown, positions, drafting, fatigue), rest: riderList(race, rest), follow: session.camera,
       current: race.rider && race.rider.name, zones: race.weather, t, animate: session.animate });
     paint($("map-fx"), [], w, h);
+    if (!session.drawn3d.race) { session.drawn3d.race = true; setLoading3d("map3d", false); }
     if (weather) profileShapes = profileShapes.concat(profileWeatherShapes(race, t));
     paint($("profile-fx"), profileShapes, w, ph);
     return;

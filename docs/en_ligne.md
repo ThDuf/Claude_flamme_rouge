@@ -51,7 +51,8 @@ qui rejoint avec le code.
 - **📺 Écran partagé** (pendant la course) : ouvre une fenêtre avec le plateau seulement, sans main, sans deck et
   sans bouton de jeu, à mettre sur une télé, un vidéoprojecteur ou en partage d'écran. Son adresse
   (`…?code=CODE&watch=1`) s'ouvre sur n'importe quel appareil, sans prendre de place dans le salon.
-- Vue 3D (par défaut, sur ordinateur et téléphone ; réglage de chaque navigateur) : le bouton « Vue 3D » la coupe ou la remet, une vraie scène 3D
+- Vue 3D (par défaut, sur ordinateur et téléphone ; réglage de chaque navigateur ; tant qu'elle charge, une roue
+  qui tourne, jamais la carte 2D) : le bouton « Vue 3D » la coupe ou la remet, une vraie scène 3D
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
   montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
   route, nombreux au départ, à l'arrivée et dans les montées ; l'Île d'Aix a son décor : la mer, des plages, une
