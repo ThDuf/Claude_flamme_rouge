@@ -92,7 +92,8 @@ parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse au
 reste en 3D : jamais la carte 2D (rien tant que la 3D charge), pas de bouton « Vue 3D ».
 
 Un lien secret mène droit au salon : la partie se crée dès l'ouverture de la page, au dernier nom utilisé sur ce
-navigateur (sinon « Hôte »), sans passer par l'accueil.
+navigateur (sinon « Hôte »), sans passer par l'accueil. Une page de chargement couvre tout jusqu'à ce que le salon
+soit complet, vue 3D comprise (au plus 20 s une fois la partie créée).
 
 Le fichier du parcours est dans `online/parcours_caches/` ; `HIDDEN_SECRETS` (`online/rooms.py`) associe
 l'empreinte SHA-256 du mot au nom du fichier et au menu (simple ou non). Le mot lui-même n'est jamais dans le dépôt. Pour changer de mot :

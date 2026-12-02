@@ -72,6 +72,16 @@ button.big { padding: 12px 24px; font-size: 17px; }
 canvas { display: block; width: 100%; height: auto; }
 #preview, #preview-profile { margin-top: 10px; border-radius: 6px; }
 .preview-tools { margin-top: 10px; }
+/* page de chargement (lien secret) : par-dessus tout ; le salon se prépare dessous, à sa taille */
+#opening { display: none; position: fixed; inset: 0; z-index: 60; background: var(--bg); }
+html.opening #opening { display: flex; align-items: center; justify-content: center; }
+html.opening body { overflow: hidden; }
+#opening .wheel { width: 110px; height: 110px; fill: none; stroke: var(--faint); stroke-width: 1; animation: wheel 1.6s linear infinite; }
+#opening .tyre { stroke: var(--brand); stroke-width: 6; }
+#opening .rim { stroke: var(--muted); stroke-width: 2; }
+#opening .hub { fill: var(--brand); stroke: none; }
+@keyframes wheel { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #opening .wheel { animation: none; } }
 /* menu simple (lien secret d'un parcours caché) : seulement le nombre d'équipes, le parcours en 3D */
 #lobby.simple-menu :is(#mode, #parcours, #extensions, #breakaway-row, #tour-settings, .host-only-link,
   .preview-tools, .seat-kind) { display: none !important; }
