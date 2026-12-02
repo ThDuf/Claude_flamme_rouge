@@ -68,6 +68,11 @@ qui rejoint avec le code.
   5 prochaines cases) ou tout le parcours ; chacun la sienne, ou cadrage libre : molette,
   glisser la carte. Le navigateur agrandit tout de suite ce qu'il a, puis le serveur envoie un dessin
   net de ce cadrage. Les canvas ont autant de pixels qu'ils en occupent à l'écran : la carte reste nette.
+- **Téléphone tenu droit** (700 px de large au plus) : l'écran de course tient dans la fenêtre, sans défiler. Le plateau
+  est en haut (caméra « Tous les coureurs » au départ), les cartes et le bouton de l'étape suivante en bas ; une
+  barre ouvre le deck, les règles, le journal et les réglages de la vue, un panneau à la fois. Le serveur dessine alors
+  une carte de 520 de large, à la hauteur de la place disponible (`phone` dans `/api/state`), donc moins réduite à
+  l'écran. Sur un téléphone, le tuto a deux pages : les decks, puis les déplacements. L'écran partagé ne change pas.
 - Recharger la page ramène dans la partie (le navigateur garde ta place). À l'arrivée, l'hôte peut revenir au
   salon pour une revanche.
 

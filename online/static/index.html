@@ -148,11 +148,14 @@
           <button data-camera="">Tout le parcours</button>
         </div>
       </div>
+      <!-- réglages de la vue : sur un téléphone, repliés derrière « Réglages » -->
+      <div id="view-tools" class="view-tools">
       <div class="segmented">
         <button id="iso" title="Option : le plateau en 3D ; clic gauche = déplacer, clic molette = tourner, molette = zoom">Vue 3D</button>
       </div>
       <div class="segmented"><button id="animate" title="Déplacements et météo animés">✓ Animations</button></div>
       <button class="shared-screen player-only" title="Ouvre une fenêtre avec le plateau seulement (ni main ni deck), à montrer à tout le monde : télé, vidéoprojecteur, partage d'écran">📺 Écran partagé</button>
+      </div>
       <button id="toggle-podium" class="hidden">Revoir la course</button>
       <button id="back-lobby" class="hidden">Revenir au salon</button>
     </div>
@@ -176,12 +179,15 @@
     </div>
     <p class="error" id="race-error"></p>
 
-    <!-- deck de départ de mes coureurs : onglet sur le bord droit, panneau qui s'ouvre et se ferme -->
+    <!-- deck de départ de mes coureurs : onglet sur le bord droit, panneau qui s'ouvre et se ferme ;
+         sur un téléphone tenu droit, ces onglets font une barre en bas de l'écran, avec le journal et les réglages -->
     <div class="side-tabs">
       <button id="deck-tab" class="deck-tab hidden" aria-controls="deck-panel" aria-expanded="false"
               title="Voir ou cacher le deck de départ de tes coureurs">🂠 Deck</button>
       <button id="tuto-open" class="deck-tab player-only" aria-controls="tuto"
               title="Revoir les règles de la course">? Règles</button>
+      <button id="log-tab" class="deck-tab phone-only" aria-controls="log" aria-expanded="false">☰ Journal</button>
+      <button id="view-tab" class="deck-tab phone-only" aria-controls="view-tools" aria-expanded="false">⚙ Réglages</button>
     </div>
     <aside id="deck-panel" class="deck-panel hidden" aria-label="Deck de départ">
       <div class="deck-head">
@@ -199,6 +205,8 @@
     <div class="tuto card">
       <h2 id="tuto-title">Avant le départ : les règles</h2>
 
+      <!-- sur un téléphone, le tuto a deux pages : les decks, puis les déplacements -->
+      <div class="tuto-page" data-page="1">
       <h3>Ton équipe</h3>
       <p>Ton équipe a <b>deux coureurs</b>. Chacun a <b>son propre deck</b> de 15 cartes : la valeur d'une carte,
         c'est le nombre de cases qu'il avancera à la prochaine phase de mouvement.</p>
@@ -223,7 +231,9 @@
       <p class="muted small">Chaque tour, on pioche <b>4 cartes</b> par coureur et on en garde <b>une</b> : elle est jouée,
         puis retirée du jeu. Les 3 autres vont au <b>recyclage</b> et reviendront quand la pioche sera vide.
         Le premier coureur à franchir la ligne d'arrivée gagne.</p>
+      </div>
 
+      <div class="tuto-page" data-page="2">
       <h3>Un tour en trois phases</h3>
       <div class="tuto-phases">
         <section class="tuto-phase">
@@ -243,8 +253,13 @@
         </section>
       </div>
 
-      <div class="row space">
-        <span class="muted small">Tu peux revoir ces règles avec l'onglet « ? Règles », sur le bord droit.</span>
+      </div>
+
+      <div class="row space tuto-buttons">
+        <span class="muted small tuto-hint">Tu peux revoir ces règles avec « ? Règles ».</span>
+        <button class="big tuto-prev" id="tuto-prev">◀ Les decks</button>
+        <span class="muted small tuto-count" id="tuto-count"></span>
+        <button class="primary big tuto-next" id="tuto-next">Les déplacements ▶</button>
         <button class="primary big" id="tuto-close">C'est parti !</button>
       </div>
     </div>

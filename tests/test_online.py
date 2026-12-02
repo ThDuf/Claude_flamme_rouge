@@ -165,6 +165,28 @@ def test_free_zoom_view_is_drawn_by_the_server():
     assert bad["view"] == full["view"]  # cadrage illisible : la caméra, sans erreur
 
 
+def test_a_phone_gets_a_narrower_map_at_the_height_it_asks_for():
+    from online.rooms import parse_phone
+
+    assert parse_phone("") is None and parse_phone(None) is None and parse_phone("abc") is None
+    assert parse_phone("nan") is None and parse_phone("inf") is None
+    assert parse_phone("1") == 200 and parse_phone("99999") == 800 and parse_phone("431") == 440
+    api = Api()
+    code, alice, _bob = lobby_of_two(api)
+    call(api, "/api/start", code=code, token=alice)
+
+    def race(**query):
+        return call(api, "/api/state", "GET", code=code, token=alice, camera="course", **query)["race"]
+
+    full, phone = race(), race(phone=440)
+    assert full["size"] == [1000, 430, 100] and phone["size"] == [520, 440, 90]
+    assert race()["size"] == full["size"]  # chacun son format, dans la même version du salon
+    names = {r["name"]: r for r in phone["riders"]}
+    for rider in names.values():  # la caméra « Tous les coureurs » les garde dans le cadre étroit
+        rx, _ry, lx, _ly, _lanes = phone["geo"]["road"][rider["position"]]
+        assert 0 <= min(rx, lx) and max(rx, lx) <= 520
+
+
 def test_breakaway_bidding_online():
     from flamme_rouge.track import BREAKAWAY as BREAKAWAY_TILE
     from online.rooms import online_choices

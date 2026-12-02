@@ -6,6 +6,8 @@ const TEAM_FILL = ["#ff4d4f", "#3b82f6", "#22c55e", "#facc15", "#f472b6", "#f1f5
 const TEAM_TEXT = ["#ff7b7d", "#6aa7ff", "#4ade80", "#fde047", "#f9a8d4", "#f8fafc"];
 const LABEL_ON_FILL = ["#fff", "#fff", "#000", "#000", "#000", "#000"];
 const POLL_MS = 600;
+// téléphone tenu droit (mêmes conditions que dans style.css) : plateau en haut, cartes et bouton fixés en bas
+const PHONE = window.matchMedia("(max-width: 700px) and (orientation: portrait)");
 
 // ------------------------------------------------------------------ réseau
 
@@ -132,6 +134,16 @@ async function onJoin() {
   } catch (e) { showError("home-error", e); }
 }
 
+// téléphone tenu droit : la hauteur de la carte à demander pour remplir sa place (largeur 520, voir rooms.PHONE_W)
+function phoneLayout() {
+  return PHONE.matches && !session.watch;
+}
+function phoneHeight() {
+  const layer = $("map-layer");
+  const height = layer.clientWidth ? (520 * layer.clientHeight) / layer.clientWidth : 440; // pas encore affichée
+  return Math.min(Math.max(Math.round(height / 40) * 40, 200), 800);
+}
+
 let pollTimer = null;
 let pollSeq = 0; // seule la réponse à la dernière demande compte (un zoom peut partir pendant une autre demande)
 async function poll() {
@@ -140,6 +152,7 @@ async function poll() {
   try {
     const params = { code: session.code, since: session.version, camera: session.camera };
     if (session.watch) params.watch = 1; else params.token = session.token;
+    if (phoneLayout()) params.phone = session.phoneH = phoneHeight(); // la carte au format du téléphone
     if (session.view) params.view = session.view.map((v) => v.toFixed(2)).join(",");
     if (session.iso) params.scene = session.scene ? session.scene.id : "-"; // la route 3D, si on ne l'a pas
     const state = await get("/api/state", params);
@@ -213,7 +226,16 @@ function maybeShowTuto(state) {
 
 function openTuto() {
   $("tuto").classList.remove("hidden");
-  $("tuto-close").focus();
+  showTutoPage(1);
+}
+
+// sur un téléphone, une page à la fois (style.css) ; ailleurs tout est affiché. Toujours depuis le haut.
+function showTutoPage(page) {
+  $("tuto").dataset.page = String(page);
+  $("tuto-count").textContent = `${page} / 2`;
+  $("tuto").scrollTop = 0;
+  const button = $("tuto-next").offsetParent ? $("tuto-next") : $("tuto-close");
+  button.focus({ preventScroll: true }); // sans cela, la page défilerait jusqu'au bouton, tout en bas
 }
 
 function closeTuto() {
@@ -255,6 +277,8 @@ function setupTuto() {
   for (const fig of tuto.querySelectorAll("[data-fig]")) fig.innerHTML = figSvg(fig.dataset.fig);
   $("tuto-close").addEventListener("click", closeTuto);
   $("tuto-open").addEventListener("click", openTuto);
+  $("tuto-next").addEventListener("click", () => showTutoPage(2));
+  $("tuto-prev").addEventListener("click", () => showTutoPage(1));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !tuto.classList.contains("hidden")) closeTuto();
   });
@@ -987,7 +1011,7 @@ function drawBoard() {
   const state = session.state;
   if (!state || !state.race) return;
   const race = state.race;
-  const [w, h, ph] = race.size;
+  const [w, h, ph] = (session.anim ? session.anim.race : race).size;
   const podium = race.finished && race.podium && session.showPodium;
   if (session.anim || replayActive(race)) paint($("map"), (session.anim ? session.anim.race : race).map_base, w, h);
   else paint($("map"), podium ? race.podium : race.map, w, h);
@@ -1098,7 +1122,7 @@ function maybeStartAnimation(race, previousVersion, hadRace) {
   session.playedAnim = data.id;
   // pas de replay au premier chargement (ou après un rechargement) : seulement ce qui vient d'arriver
   if (!hadRace || data.id <= previousVersion || !session.animate) return;
-  session.anim = { race, anim: makeAnimation(data), start: performance.now() };
+  session.anim = { race, anim: makeAnimation(data), start: performance.now(), version: session.version };
 }
 
 let lastFrame = 0;
@@ -1114,7 +1138,7 @@ function frame(now) {
   }
   if (!state || !state.race || $("race").classList.contains("hidden") || session.previewing) return;
   const race = state.race;
-  const [w, h, ph] = race.size;
+  const [w, h, ph] = (session.anim ? session.anim.race : race).size;
   let mapShapes = [];
   if (session.anim) {
     const a = session.anim;
@@ -1168,6 +1192,8 @@ function frame(now) {
 
 function renderRace(state, previousVersion, hadRace) {
   const race = state.race;
+  // même état redessiné à une autre taille pendant un déplacement : il continue sur le nouveau dessin
+  if (session.anim && session.anim.version === session.version) session.anim.race = race;
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
   if (race.simple_menu) forceIso();
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
@@ -1191,6 +1217,7 @@ function renderRace(state, previousVersion, hadRace) {
   // cartes révélées au dernier mouvement
   const rev = $("revealed");
   rev.innerHTML = "";
+  rev.classList.toggle("empty", !race.revealed.length);
   if (race.revealed.length) {
     rev.append(`CARTES DU TOUR ${race.revealed_turn}`);
     for (const r of race.revealed) {
@@ -1249,6 +1276,8 @@ function renderRace(state, previousVersion, hadRace) {
     action.disabled = !state.me.teams.length;
     action.onclick = () => tourNext(race.tour.stage, "race", "race-error");
   }
+  // téléphone : pas de bouton grisé sous les cartes ; celui qu'on vient de toucher reste en place jusqu'à la réponse
+  action.classList.toggle("idle", action.disabled);
   renderTourInfo(race);
 
   // journal
@@ -1314,6 +1343,11 @@ function renderDecks(race) {
         el("span", { class: "mini-count" }, "×" + c.count)));
     }
     box.append(cards);
+    const mine = race.my_riders.find((r) => r.name === d.name); // téléphone : cette ligne n'est pas sous la main
+    if (mine) {
+      box.append(el("p", { class: "muted small phone-only" },
+        `case ${mine.position} · pioche ${mine.draw} · recyclage ${mine.recycle} · fatigue ${mine.fatigue}`));
+    }
     body.append(box);
   }
 }
@@ -1334,7 +1368,46 @@ function startWatching(code) {
   poll();
 }
 
+// téléphone : le journal et les réglages de la vue, repliés derrière la barre du bas ; un seul panneau à la fois
+function setSheet(name) {
+  for (const [id, sheet] of [["log-tab", "log"], ["view-tab", "view"]]) {
+    const open = sheet === name;
+    document.body.classList.toggle(sheet + "-open", open);
+    $(id).classList.toggle("on", open);
+    $(id).setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  session.sheet = name;
+  if (name === "log") $("log").scrollTop = $("log").scrollHeight;
+  if (name && session.deckOpen) setDeckOpen(false);
+}
+
+function setupPhone() {
+  for (const [id, sheet] of [["log-tab", "log"], ["view-tab", "view"]]) {
+    $(id).addEventListener("click", () => setSheet(session.sheet === sheet ? null : sheet));
+  }
+  $("map-layer").addEventListener("pointerdown", () => setSheet(null)); // toucher le plateau referme le panneau
+  if (PHONE.matches) session.camera = "course"; // petit écran : les coureurs d'abord, pas tout le parcours
+  let timer = null; // la place de la carte a changé (cartes affichées ou non…) : on demande le dessin à sa taille
+  new ResizeObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!phoneLayout() || !session.state || !session.state.race || !$("map-layer").clientWidth) return;
+      if (phoneHeight() === session.phoneH) return;
+      session.version = 0;
+      poll();
+    }, 120);
+  }).observe($("map-layer"));
+  PHONE.addEventListener("change", () => { // téléphone tourné : l'autre format de plateau
+    setSheet(null);
+    session.anim = null; // dessiné à l'ancienne largeur
+    session.view = null;
+    session.version = 0;
+    if (session.code) poll();
+  });
+}
+
 function setDeckOpen(open) {
+  if (open && session.sheet) setSheet(null);
   session.deckOpen = open;
   if (session.state && session.state.race) renderRace(session.state); // filtre la main cachée compris
   $("deck-tab").classList.toggle("on", open);
@@ -1390,6 +1463,8 @@ async function start() {
   $("toggle-podium").addEventListener("click", () => {
     session.showPodium = !session.showPodium;
     if (!session.showPodium) session.replay = { t: 0, playing: true, last: performance.now() }; // depuis le départ
+    // téléphone : la carte 2D ne suit pas la relecture, et « Tous les coureurs » ne montrerait que l'arrivée
+    if (!session.showPodium && phoneLayout() && !session.iso && session.state) setCamera("");
     if (session.state) renderRace(session.state);
   });
   $("replay-play").addEventListener("click", () => {
@@ -1439,7 +1514,8 @@ async function start() {
   // panneau du deck de départ (côté droit) : ouvert ou fermé, réglage propre à ce navigateur
   $("deck-tab").addEventListener("click", () => setDeckOpen(!session.deckOpen));
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
-  setDeckOpen(load("fr-deck") === "1");
+  setDeckOpen(load("fr-deck") === "1" && !PHONE.matches); // sur un téléphone il couvrirait le plateau
+  setupPhone();
   setupTuto();
   setupCamera();
   try {
