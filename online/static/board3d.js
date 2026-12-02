@@ -1471,22 +1471,6 @@ export function createBoard3D(container, colors) {
     return Math.max(distance, 4);
   }
 
-  function zoom(factor) {
-    move = null;
-    handled = true;
-    const offset = camera.position.clone().sub(controls.target).multiplyScalar(1 / factor);
-    const length = Math.min(Math.max(offset.length(), controls.minDistance), controls.maxDistance);
-    camera.position.copy(controls.target).add(offset.setLength(length));
-  }
-
-  function rotate(degrees) {
-    move = null;
-    handled = true;
-    const offset = camera.position.clone().sub(controls.target);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), (degrees * Math.PI) / 180);
-    camera.position.copy(controls.target).add(offset);
-  }
-
   // une image : coureurs à leur place (ou en route pendant une animation), météo, cadrage
   // `list` : les coureurs à dessiner (en route pendant une animation) ; `rest` : leurs places au repos, que suit
   // la caméra d'un zoom peloton ou tête de course ; `follow` : la caméra choisie ("", "peloton" ou "tete")
@@ -1550,7 +1534,7 @@ export function createBoard3D(container, colors) {
 
   return {
     get sceneId() { return sceneId; },
-    setScene, draw, zoom, rotate, resize,
+    setScene, draw, resize,
     frame: (which, list) => { lastFollowKey = ""; handled = false; frameView(which, list); },
   };
 }

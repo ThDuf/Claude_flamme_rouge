@@ -830,6 +830,36 @@ function panView([s, cx, cy], dx, dy) {
   return [s, cx - dx / s, cy + dy / s];
 }
 
+// la barre de la caméra : le cran choisi ; en cadrage libre (molette, glissement), aucun
+function paintCamera() {
+  const stops = [...$("camera").querySelectorAll("button")];
+  const at = stops.findIndex((b) => b.dataset.camera === session.camera);
+  stops.forEach((b, i) => b.classList.toggle("on", !session.view && i === at));
+  $("camera").classList.toggle("free", !!session.view);
+  $("camera").style.setProperty("--stop", at);
+  $("camera-range").value = String(at);
+  $("camera-range").setAttribute("aria-valuetext", session.view ? "Cadrage libre" : stops[at].textContent);
+}
+
+function setCamera(camera) {
+  session.camera = camera;
+  session.view = null; // une caméra remplace le cadrage libre
+  paintCamera();
+  if (show3d()) session.board3d.frame(session.camera, riderList(session.state.race, {}));
+  session.version = 0;
+  poll();
+}
+
+function setupCamera() {
+  const stops = [...$("camera").querySelectorAll("button")], range = $("camera-range");
+  for (const b of stops) b.addEventListener("click", () => setCamera(b.dataset.camera));
+  let moved = false;
+  range.addEventListener("pointerdown", () => { moved = false; });
+  range.addEventListener("input", () => { moved = true; setCamera(stops[Number(range.value)].dataset.camera); });
+  // clic sans changer de cran : on revient au cadrage de la caméra (après un zoom ou un déplacement libre)
+  range.addEventListener("click", () => { if (!moved) setCamera(stops[Number(range.value)].dataset.camera); });
+}
+
 let viewTimer = null;
 function setView(view) {
   const race = session.state && session.state.race;
@@ -837,7 +867,7 @@ function setView(view) {
   if (session.anim) session.anim = null; // un déplacement en cours s'arrête net
   session.view = view;
   session.camera = "";
-  for (const b of $("camera").querySelectorAll("button")) b.classList.remove("on");
+  paintCamera();
   // aperçu : les formes déjà reçues, passées du cadrage dessiné au nouveau
   const [s, cx, cy] = race.view, [ns, ncx, ncy] = view;
   const [w, h] = race.size, k = ns / s;
@@ -870,14 +900,6 @@ function setupZoom() {
     const [px, py] = mapPoint(event), [w, h] = session.state.race.size;
     setView(zoomView(currentView(), event.deltaY < 0 ? 1.25 : 0.8, px, py, w, h));
   }, { passive: false });
-  const button = (factor) => () => {
-    if (!session.state || !session.state.race) return;
-    if (show3d()) { session.board3d.zoom(factor); return; }
-    const [w, h] = session.state.race.size;
-    setView(zoomView(currentView(), factor, w / 2, h / 2, w, h));
-  };
-  $("zoom-in").addEventListener("click", button(1.4));
-  $("zoom-out").addEventListener("click", button(1 / 1.4));
   let drag = null;
   layer.addEventListener("pointerdown", (event) => {
     if (!session.state || !session.state.race || event.button !== 0 || show3d()) return;
@@ -1164,9 +1186,7 @@ function renderRace(state, previousVersion, hadRace) {
   if (replayActive(race)) syncReplayBar(race);
   // dans un Tour, on revient au salon depuis l'écran des résultats (« Abandonner le Tour »)
   $("back-lobby").classList.toggle("hidden", !(race.finished && state.me.host && !race.tour));
-  for (const b of $("camera").querySelectorAll("button")) {
-    b.classList.toggle("on", !session.view && b.dataset.camera === session.camera);
-  }
+  paintCamera();
 
   // cartes révélées au dernier mouvement
   const rev = $("revealed");
@@ -1384,7 +1404,7 @@ async function start() {
     session.replay.t = Number(ev.target.value);
     session.replay.playing = false;
   });
-  // vue 3D : une option (la 2D par défaut), réglage propre à ce navigateur ; ⟲ ⟳ tournent la caméra
+  // vue 3D : une option (la 2D par défaut), réglage propre à ce navigateur
   session.iso = load("fr-iso") === "1";
   paintIsoButton();
   const setIso = (on) => {
@@ -1399,12 +1419,6 @@ async function start() {
   };
   $("iso").addEventListener("click", () => setIso(!session.iso));
   $("preview-iso").addEventListener("click", () => setIso(!session.iso));
-  const rotate = (step) => () => {
-    if (!session.iso) { setIso(true); return; }
-    if (session.board3d) session.board3d.rotate(step);
-  };
-  $("rotate-left").addEventListener("click", rotate(-30));
-  $("rotate-right").addEventListener("click", rotate(30));
 
   // animations (déplacements, météo) : réglage propre à ce navigateur
   session.animate = load("fr-animate") !== "0";
@@ -1427,15 +1441,7 @@ async function start() {
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1");
   setupTuto();
-  for (const b of $("camera").querySelectorAll("button")) {
-    b.addEventListener("click", () => {
-      session.camera = b.dataset.camera;
-      session.view = null; // une caméra remplace le cadrage libre
-      if (show3d()) session.board3d.frame(session.camera, riderList(session.state.race, {}));
-      session.version = 0;
-      poll();
-    });
-  }
+  setupCamera();
   try {
     session.info = await get("/api/info", {});
   } catch (e) {
