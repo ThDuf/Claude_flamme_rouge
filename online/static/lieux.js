@@ -13,8 +13,10 @@ const SEA_LEVEL = -0.2; // la mer, un peu sous la plaine
 const SEA_FLOOR = -1.4; // le fond, au large
 const SEA = "#2f7fa8", FOAM = "#f1f7fb";
 const SAND = "#e3cf9a", WET_SAND = "#b9a473", SEABED = "#8f8a66", SEABED_DEEP = "#4f5f52";
-const SHORE_ROCK = "#857b6c";
-const BEACH_SLOPE = 0.14, SHORE_SLOPE = 0.5; // montée du terrain par case depuis l'eau : plage, côte ordinaire
+const SHORE_ROCK = "#857b6c", CLIFF_ROCK = "#6c6862";
+// montée du terrain par case depuis l'eau : plage, côte ordinaire, falaise
+const BEACH_SLOPE = 0.14, SHORE_SLOPE = 0.5, CLIFF_SLOPE = 2.6;
+const CLIFF_TOP = 1.3; // le haut d'une falaise, au moins (la mer est à SEA_LEVEL)
 const WALLS = ["#f4f0e6", "#ece3d0", "#f8f5ef", "#e9dcc3"]; // maisons blanches ou crème…
 const ROOFS = ["#c0603a", "#b5532f", "#cf7448", "#a94b2b"]; // … aux toits de tuiles
 const STONE = "#cbbd9f", STONE_DARK = "#a99a7c";
@@ -29,14 +31,28 @@ const rnd = (seed) => { const x = Math.sin(seed * 91.7 + 47.3) * 43758.5453; ret
 
 const PLACES = {
   "Ile d'Aix": {
-    // la côte de l'île (le parcours est dessus), adoucie ensuite ; la mer tout autour
-    coast: [[-4.2, 28], [-9, 36], [-8, 46], [2, 50], [15, 48], [28, 46], [38, 42], [41, 32], [37, 24], [28, 21.5],
-            [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5], [-5.5, -2.6],
-            [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
-    // les plages : le long de l'arrivée (à l'ouest) et de la grande diagonale (au sud-est)
-    beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [11.5, 13.5], to: [24, 24.5], r: 3 }],
-    // une forêt autour de la boucle du haut
-    forests: [{ at: [28.6, 33.1], r: 7.5 }],
+    // la côte de l'île (le parcours est dessus), adoucie ensuite ; la mer tout autour. Comme la vraie : la côte
+    // ouest presque droite, au nord des falaises coupées de deux criques, puis, après la montée, la pointe boisée
+    // qui file vers l'est
+    coast: [[-4.2, 28], [-5.4, 34], [-4.6, 38.2], [-2.4, 40.9], [0.9, 40.8], [2.2, 38.8], [4.6, 38.2], [6.6, 39.2],
+            [8.6, 41.2], [11, 42.9], [14.5, 43.8], [18.5, 44.3], [22.6, 44.5], [24.2, 43.6], [26.6, 43.4],
+            [28.4, 44.5], [32, 44.9], [35, 44.4],
+            [39.5, 42.3], [44, 38], [48.5, 33.5], [51, 29.8], [49.5, 26.8], [44, 25], [37, 23.2], [31, 21.7],
+            [27.5, 21.4], [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5],
+            [-5.5, -2.6], [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
+    // les plages : la grande plage de l'ouest (le long de l'arrivée), deux criques au nord, la baie de la grande
+    // diagonale, et le sud de la pointe est (loin de la route, qui est là en haut de la montée)
+    beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [-3.5, 29], to: [-4.4, 34.5], r: 2.5 },
+              { from: [2.6, 38.9], to: [5.4, 38.9], r: 1.5 }, { from: [24.6, 43.4], to: [26.8, 43.4], r: 1.3 },
+              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }, { from: [36, 23.4], to: [47.5, 26.4], r: 2 }],
+    // des petites falaises de roche qui tombent dans la mer, tout le long de la côte nord (sauf les criques)
+    cliffs: [{ from: [-5.1, 35.6], to: [-3.6, 39.4], r: 1.2 }, { from: [-3.6, 39.4], to: [1.2, 40.2], r: 1.2 },
+             { from: [7, 39.8], to: [10.6, 42.2], r: 1.3 }, { from: [10.6, 42.2], to: [17, 43.5], r: 1.3 },
+             { from: [17, 43.5], to: [23.4, 43.9], r: 1.2 }, { from: [28, 44.1], to: [36.2, 43.8], r: 1.3 }],
+    // pas de colline au nord-est : le sol y reste à la hauteur du plateau (`top`), en fondu de `flat` à `r`
+    plateaus: [{ at: [35, 38], flat: 7, r: 10, top: 2.85 }],
+    // une forêt autour de la boucle du haut, et le bois de la pointe est
+    forests: [{ at: [28.6, 33.1], r: 7.5 }, { at: [42.5, 31], r: 6 }],
     // un petit village le long de la route, après le départ (et son clocher)
     villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.4, 6.6] }],
     // deux phares proches, blancs en bas et rouges en haut, sur la pointe : l'un a sa lanterne, l'autre un réflecteur rouge
@@ -84,10 +100,16 @@ function soften(points, rounds = 3) {
   return p;
 }
 
-function segmentDistance(x, y, a, b) {
+// le point du segment [a, b] le plus proche de (x, y)
+function segmentPoint(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const t = Math.min(Math.max(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0), 1);
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+function segmentDistance(x, y, a, b) {
+  const [px, py] = segmentPoint(x, y, a, b);
+  return Math.hypot(x - px, y - py);
 }
 
 class Place {
@@ -98,24 +120,44 @@ class Place {
 
   // distance à la côte, positive sur terre, négative en mer (Infinity sans côte)
   land(x, y) {
-    if (!this.coast) return Infinity;
-    let d = Infinity, inside = false;
-    const p = this.coast;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      const a = p[j], b = p[i];
-      d = Math.min(d, segmentDistance(x, y, a, b));
-      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-    }
-    return inside ? d : -d;
+    return this.shore(x, y).d;
   }
 
-  // de 0 à 1 : sur une plage
-  beach(x, y) {
+  // la distance à la côte (comme `land`) et le point de la côte le plus proche
+  shore(x, y) {
+    if (!this.coast) return { d: Infinity, at: null };
+    let d = Infinity, at = null, inside = false;
+    const p = this.coast;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const a = p[j], b = p[i], q = segmentPoint(x, y, a, b), e = Math.hypot(x - q[0], y - q[1]);
+      if (e < d) { d = e; at = q; }
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return { d: inside ? d : -d, at };
+  }
+
+  // de 0 à 1 : sur une plage (`beaches`), au pied d'une falaise (`cliffs`)
+  near(list, x, y) {
     let w = 0;
-    for (const b of this.def.beaches || []) {
+    for (const b of list || []) {
       w = Math.max(w, 1 - smooth(b.r - 1, b.r + 1, segmentDistance(x, y, b.from, b.to)));
     }
     return w;
+  }
+
+  beach(x, y) { return this.near(this.def.beaches, x, y); }
+
+  // la falaise se lit au point de côte le plus proche (`at`, de `shore`) : derrière elle, tout le terrain garde sa
+  // pente raide (sinon il serait plafonné plus bas un peu plus loin du bord : un creux, et un mur sous la route)
+  cliff(x, y, at) {
+    if (!this.def.cliffs || !at) return 0;
+    return this.near(this.def.cliffs, at[0], at[1]) * (1 - this.beach(x, y));
+  }
+
+  // la montée du terrain par case depuis l'eau : douce sur une plage, raide sur une falaise
+  slope(x, y, at) {
+    const b = this.beach(x, y);
+    return lerp(lerp(SHORE_SLOPE, CLIFF_SLOPE, this.cliff(x, y, at)), BEACH_SLOPE, b);
   }
 
   inVillage(x, y, margin = 0) {
@@ -140,10 +182,16 @@ class Place {
           const d = Math.hypot(x - f.at[0], y - f.at[1]);
           if (d < f.r) h = lerp(h, Math.max(h, tops[n]), 1 - smooth(f.flat, f.r, d));
         });
+        for (const p of this.def.plateaus || []) { // un plateau : pas de colline au-dessus de son sommet
+          const w = 1 - smooth(p.flat, p.r, Math.hypot(x - p.at[0], y - p.at[1]));
+          if (w > 0) h = lerp(h, Math.min(h, p.top), w);
+        }
         if (this.coast) { // la côte : jamais au-dessus d'une pente qui sort de l'eau, et au large, le fond
-          const d = this.land(x, y);
-          const slope = lerp(SHORE_SLOPE, BEACH_SLOPE, this.beach(x, y));
-          h = Math.max(Math.min(h, SEA_LEVEL + 0.03 + slope * d), SEA_FLOOR);
+          const { d, at } = this.shore(x, y), cw = this.cliff(x, y, at);
+          if (cw > 0 && d > 0) { // derrière une falaise, le sol reste en hauteur jusqu'au rebord
+            h = Math.max(h, lerp(h, CLIFF_TOP, cw * smooth(0.3, 1.5, d) * (1 - smooth(3, 5, d))));
+          }
+          h = Math.max(Math.min(h, SEA_LEVEL + 0.03 + this.slope(x, y, at) * d), SEA_FLOOR);
         }
         T.h[k] = h;
       }
@@ -153,12 +201,14 @@ class Place {
   // la couleur du sol au point (x, z) de Three.js : sable des plages, rochers de la côte, fond de la mer
   tint(x, z, c) {
     if (!this.coast) return;
-    const y = -z, d = this.land(x, y), b = this.beach(x, y);
+    const y = -z, { d, at } = this.shore(x, y), b = this.beach(x, y);
     if (b > 0) {
       c.lerp(this.sand || (this.sand = new THREE.Color(SAND)), b * (1 - smooth(2.4, 3.3, d)));
       c.lerp(this.wet || (this.wet = new THREE.Color(WET_SAND)), b * (1 - smooth(0, 0.7, Math.abs(d + 0.1))));
     }
     c.lerp(this.rock || (this.rock = new THREE.Color(SHORE_ROCK)), (1 - b) * (1 - smooth(0.4, 1.3, d)));
+    const cl = this.cliff(x, y, at); // la paroi de la falaise, jusqu'à son rebord
+    if (cl > 0) c.lerp(this.cliffRock || (this.cliffRock = new THREE.Color(CLIFF_ROCK)), cl * (1 - smooth(1.2, 2, d)));
     c.lerp(this.bed || (this.bed = new THREE.Color(SEABED)), smooth(0, -1.5, d));
   }
 
@@ -202,6 +252,7 @@ class Place {
   build(road, T, step) {
     const group = new THREE.Group();
     if (this.coast) group.add(this.sea(T, step), this.foam());
+    if (this.coast && this.def.cliffs) group.add(this.boulders());
     for (const v of this.def.villages || []) group.add(this.village(v, T));
     this.lights = [];
     const houses = this.def.lighthouses || [];
@@ -275,6 +326,37 @@ class Place {
     const m = new THREE.Mesh(g, this.foamMat);
     m.renderOrder = 2;
     return m;
+  }
+
+  // des rochers tombés des falaises, au pied de la paroi, à moitié dans l'eau
+  boulders() {
+    const p = this.coast, spots = [];
+    p.forEach(([x, y], i) => {
+      if (this.cliff(x, y, [x, y]) < 0.6) return;
+      const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length];
+      const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+      let nx = ty / l, ny = -tx / l; // la normale, vers le large
+      if (this.land(x + nx * 0.3, y + ny * 0.3) > this.land(x, y)) { nx = -nx; ny = -ny; }
+      for (let k = 0; k < 2; k++) {
+        const seed = i * 7.1 + k * 3.7;
+        if (rnd(seed) > 0.55) continue;
+        const off = 0.15 + rnd(seed * 1.9) * 0.8, side = (rnd(seed * 2.3) - 0.5) * 0.8;
+        spots.push([x + nx * off - ny * side, y + ny * off + nx * side, 0.22 + rnd(seed * 3.1) * 0.3, rnd(seed * 4.3) * 6]);
+      }
+    });
+    const geo = new THREE.DodecahedronGeometry(1, 0);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: CLIFF_ROCK, flatShading: true }), spots.length);
+    const m = new THREE.Object3D();
+    spots.forEach(([x, y, s, turn], n) => {
+      m.position.set(x, SEA_LEVEL + s * 0.15, -y);
+      m.rotation.set(turn * 0.3, turn, turn * 0.2);
+      m.scale.set(s, s * 0.75, s * 1.1);
+      m.updateMatrix();
+      mesh.setMatrixAt(n, m.matrix);
+    });
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   // des maisons blanches aux toits de tuiles, alignées sur la route, et une église au clocher pointu
