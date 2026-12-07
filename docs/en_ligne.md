@@ -110,7 +110,7 @@ Le serveur note qui joue (`online/suivi.py`) : chaque **création** de partie, c
 chaque **course lancée** et chaque **course finie**, avec la date, le nom choisi, le code de la partie, le
 parcours, les joueurs, le vainqueur, le type d'appareil (téléphone, tablette, ordinateur) et une empreinte
 anonyme du visiteur. L'adresse IP n'est jamais gardée : seulement son empreinte salée, qui permet de compter les
-visiteurs différents sans savoir qui ils sont. La page d'accueil le signale en une ligne.
+visiteurs différents sans savoir qui ils sont.
 
 Les événements ne vont qu'à deux endroits, tous deux sur le serveur :
 - le journal du serveur (Render → le service → **Logs**), une ligne `[suivi] {...}` chacun ;
