@@ -1258,7 +1258,8 @@ class WeatherView {
 
 // ------------------------------------------------------------------ la vue
 
-export function createBoard3D(container, colors) {
+// `wholePlace` : la vue d'ensemble montre tout le lieu (toute l'île), pas seulement le parcours (l'aperçu du salon)
+export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -1428,6 +1429,10 @@ export function createBoard3D(container, colors) {
     if (!road) return;
     follow = which || "";
     const box = road.bounds();
+    if (wholePlace && road.place && road.place.def.coast) { // toute l'île dans le cadre, à la hauteur de la route
+      const y = box.min.y, p = new THREE.Vector3();
+      for (const [x, z] of road.place.def.coast) box.expandByPoint(p.set(x, y, -z));
+    }
     const offset = camera.position.clone().sub(controls.target);
     let center, distance;
     const followed = target(follow, list);

@@ -1024,7 +1024,7 @@ function load3d() { // Three.js (vendor/) : chargé seulement pour la vue 3D
     loading3d = import("./board3d.js").then((m) => {
       const colors = { ...session.info.colors, fill: TEAM_FILL, label: LABEL_ON_FILL };
       session.board3d = m.createBoard3D($("map3d"), colors);
-      session.previewBoard = m.createBoard3D($("preview3d"), colors);
+      session.previewBoard = m.createBoard3D($("preview3d"), colors, { wholePlace: true });
       drawBoard();
       if (session.state && session.state.lobby) renderLobby(session.state);
     }).catch((e) => {
