@@ -27,22 +27,12 @@ def test_the_ip_address_is_never_kept():
     assert row["appareil"] == "téléphone" and row["nom"] == "Alice" and row["evenement"] == "création"
 
 
-def test_events_go_to_the_sheet_and_a_failure_never_stops_the_game():
-    sent = []
-
-    def send(url, data):
-        sent.append((url, json.loads(data)))
-        if len(sent) == 1:
-            raise OSError("tableur injoignable")
-
-    suivi = Suivi(url="https://script.example/exec", salt="sel", send=send, echo=False)
+def test_events_are_kept_in_memory_only():
+    suivi = Suivi(salt="sel", echo=False)
     api = Api(suivi=suivi)
     code = api.handle("POST", "/api/create", {}, {"name": "Alice"})["code"]
     api.handle("POST", "/api/join", {}, {"code": code, "name": "Bob"})
-    suivi.wait_sent()
-    assert [row["evenement"] for _, row in sent] == ["création", "rejoint"]
-    assert all(url == "https://script.example/exec" for url, _ in sent)
-    assert len(suivi.last()) == 2  # le premier envoi a échoué, l'événement reste en mémoire
+    assert [row["evenement"] for row in suivi.last()] == ["rejoint", "création"]  # le plus récent d'abord
 
 
 def get(port, path):

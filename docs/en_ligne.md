@@ -112,43 +112,22 @@ parcours, les joueurs, le vainqueur, le type d'appareil (téléphone, tablette, 
 anonyme du visiteur. L'adresse IP n'est jamais gardée : seulement son empreinte salée, qui permet de compter les
 visiteurs différents sans savoir qui ils sont. La page d'accueil le signale en une ligne.
 
-Les événements vont à trois endroits :
+Les événements ne vont qu'à deux endroits, tous deux sur le serveur :
 - le journal du serveur (Render → le service → **Logs**), une ligne `[suivi] {...}` chacun ;
 - la page **/stats** (`https://…onrender.com/stats?cle=MOT`) : les parties ouvertes et les 200 derniers
-  événements depuis le dernier démarrage ; sans le bon mot, la page répond « Introuvable » ;
-- un **tableur Google Sheets**, qui garde tout l'historique (sur l'offre gratuite de Render, la mémoire et le
-  disque s'effacent à chaque redémarrage).
+  événements ; sans le bon mot, la page répond « Introuvable ».
 
-### Brancher le tableur (une fois)
+Rien n'est envoyé à un autre service ni écrit sur le disque. Sur l'offre gratuite de Render, le serveur
+redémarre quand il s'endort ou à chaque déploiement : la page /stats repart alors de zéro, et seuls les journaux
+de Render gardent la trace des événements plus anciens (pour la durée de conservation de Render).
 
-1. Créer un tableur Google Sheets vide (par exemple « Suivi Flamme Rouge »).
-2. Dans le tableur : **Extensions** → **Apps Script**. Remplacer le code par celui-ci, puis enregistrer :
+Pour l'activer, sur Render : le service → **Environment** → ajouter deux variables, puis enregistrer (le site
+redémarre) :
+- `STATS_CLE` : le mot de passe de la page /stats (sans lui, la page n'existe pas) ;
+- `SUIVI_SEL` : un mot quelconque, long, gardé secret (le sel de l'empreinte des visiteurs ; sans lui,
+  l'empreinte d'un même visiteur change à chaque redémarrage).
 
-   ```javascript
-   const COLONNES = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "equipes", "extensions",
-                     "vainqueur", "lien_secret", "menu_simple", "appareil", "visiteur"];
-
-   function doPost(e) {
-     const ligne = JSON.parse(e.postData.contents);
-     const feuille = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-     if (feuille.getLastRow() === 0) feuille.appendRow(COLONNES);
-     feuille.appendRow(COLONNES.map((c) => (c in ligne ? ligne[c] : "")));
-     return ContentService.createTextOutput("ok");
-   }
-   ```
-
-3. **Déployer** → **Nouveau déploiement** → type **Application Web** ; « Exécuter en tant que » : **Moi** ;
-   « Qui a accès » : **Tout le monde**. Autoriser l'accès au tableur, puis copier l'**URL de l'application Web**
-   (elle finit par `/exec`).
-4. Sur Render : le service → **Environment** → ajouter trois variables, puis enregistrer (le site redémarre) :
-   - `SUIVI_URL` : l'URL copiée à l'étape 3 ;
-   - `SUIVI_SEL` : un mot quelconque, long, gardé secret (le sel de l'empreinte des visiteurs) ;
-   - `STATS_CLE` : le mot de passe de la page /stats.
-
-Ces trois valeurs ne vont jamais dans le dépôt. L'URL du script permet seulement d'ajouter des lignes au
-tableur, pas de le lire ; si elle fuit, refaire un déploiement du script (nouvelle URL) et changer `SUIVI_URL`.
-Sans `SUIVI_URL`, rien ne part au tableur ; sans `STATS_CLE`, la page /stats n'existe pas. L'envoi se fait en
-arrière-plan : si Google ne répond pas, le jeu continue et l'événement reste dans le journal.
+Ces valeurs ne vont jamais dans le dépôt.
 
 ## Sécurité
 
