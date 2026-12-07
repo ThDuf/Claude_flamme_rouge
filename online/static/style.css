@@ -269,6 +269,7 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .spacer { flex: 1; }
 #save-name { width: 220px; }
 .editor-link { margin-top: 8px; }
+.privacy-note { margin: 8px 0 0; font-size: 12px; }
 
 /* vue 3D (board3d.js) : par-dessus la carte 2D, à la même taille */
 /* isolation : les étiquettes des coureurs (z-index posés par CSS2DRenderer) restent sous les panneaux de la page */

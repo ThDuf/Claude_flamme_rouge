@@ -92,6 +92,13 @@ def test_a_whole_remote_race_each_player_sees_only_his_hand():
     final = call(api, "/api/state", "GET", code=code, token=bob)["race"]
     assert final["phase"] == FINISHED and final["winner"] and final["podium"]
     assert any("(IA)" in name for name in final["teams"])
+    # le suivi : création, arrivée de Bob, départ et arrivée (notée une seule fois malgré les clics suivants)
+    call(api, "/api/advance", code=code, token=bob, phase=FINISHED)
+    events = api.suivi.last()[::-1]
+    assert [e["evenement"] for e in events] == ["création", "rejoint", "course lancée", "course finie"]
+    assert events[0]["nom"] == "Alice" and events[1]["nom"] == "Bob" and events[0]["partie"] == code
+    assert events[2]["joueurs"] == "Alice, Bob" and events[2]["equipes"] == 3
+    assert events[3]["vainqueur"]
     call(api, "/api/lobby", code=code, token=alice)  # retour au salon pour une revanche
     assert "lobby" in call(api, "/api/state", "GET", code=code, token=bob)
 

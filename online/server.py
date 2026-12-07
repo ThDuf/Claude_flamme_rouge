@@ -9,10 +9,12 @@ n'est renvoyé si rien n'a changé). Voir docs/en_ligne.md.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import mimetypes
 import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
@@ -21,7 +23,11 @@ if __package__ in (None, ""):  # lancé comme un script : le dossier du jeu doit
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from online import editor_api  # noqa: E402
-from online.rooms import SEAT_KINDS, TEAM_COLORS, Lobby, OnlineError, Player, parse_iso, parse_phone, parse_view  # noqa: E402
+from online.suivi import Suivi  # noqa: E402
+from online.rooms import (  # noqa: E402
+    SEAT_KINDS, TEAM_COLORS, Lobby, OnlineError, Player, Room, parse_iso, parse_phone, parse_view,
+)
+from flamme_rouge.controller import FINISHED  # noqa: E402
 from flamme_rouge.extensions import EXTENSIONS  # noqa: E402
 from flamme_rouge import palette as pal  # noqa: E402
 from flamme_rouge.boardview import (  # noqa: E402
@@ -66,12 +72,16 @@ def compact(value):
 class Api:
     """Les actions du site, indépendantes du protocole HTTP (testées directement)."""
 
-    def __init__(self, lobby: Optional[Lobby] = None, local: bool = False):
-        """`local` : serveur sur ce PC seulement (python main.py) ; l'éditeur peut alors enregistrer des fichiers."""
+    def __init__(self, lobby: Optional[Lobby] = None, local: bool = False, suivi: Optional[Suivi] = None):
+        """`local` : serveur sur ce PC seulement (python main.py) ; l'éditeur peut alors enregistrer des fichiers.
+        `suivi` : le suivi des connexions (online/suivi.py) ; par défaut, en mémoire seulement."""
         self.lobby = lobby or Lobby()
         self.local = local
+        self.suivi = suivi or Suivi(echo=False)
+        self._finished: set = set()  # courses dont l'arrivée est déjà notée : (code, numéro de course)
 
-    def handle(self, method: str, path: str, query: dict, body: dict) -> dict:
+    def handle(self, method: str, path: str, query: dict, body: dict, client: Optional[dict] = None) -> dict:
+        """`client` : {"ip", "agent"} de la requête, pour le suivi."""
         if path.startswith("/api/editor/"):
             return self._editor(method, path[len("/api/editor/"):], query, body)
         if method == "GET" and path == "/api/info":
@@ -80,11 +90,15 @@ class Api:
                     "seat_kinds": SEAT_KINDS, "colors": FX_COLORS}
         if method == "POST" and path == "/api/create":
             room, player = self.lobby.create(body.get("name"), body.get("secret"))
+            self.suivi.note("création", client, nom=player.name, partie=room.code, parcours=room.choice().label,
+                            lien_secret=bool(room.hidden), menu_simple=room.simple_menu)
             return {"code": room.code, "token": player.token}
         room = self.lobby.room(body.get("code") or query.get("code"))
         with room.lock:
             if method == "POST" and path == "/api/join":
-                return {"code": room.code, "token": room.join(body.get("name")).token}
+                joined = room.join(body.get("name"))
+                self.suivi.note("rejoint", client, nom=joined.name, partie=room.code, parcours=room.choice().label)
+                return {"code": room.code, "token": joined.token}
             if method == "GET" and path == "/api/state" and query.get("watch"):
                 # écran partagé : la course vue par un spectateur (ni main ni deck), sans jeton
                 player = Player("", "Écran partagé")
@@ -121,6 +135,7 @@ class Api:
                 room.bid_rider(player, None if name is None else str(name))
             elif path == "/api/start":
                 room.start(player)
+                self.suivi.note("course lancée", client, nom=player.name, partie=room.code, **self._race(room))
             elif path == "/api/card":
                 room.play_card(player, int(body.get("index", -1)))
             elif path == "/api/cards":
@@ -133,7 +148,27 @@ class Api:
                 room.back_to_lobby(player)
             else:
                 raise OnlineError("Action inconnue.")
+            self._note_finish(room, client)
             return {"ok": True, "version": room.version}
+
+    def _race(self, room: Room) -> dict:
+        """Ce que le suivi retient d'une course : parcours, équipes, joueurs."""
+        tour = room.tour is not None
+        humans = sorted({p.name for p in room.players.values() if p.teams})
+        return {"parcours": (f"Grand Tour ({len(room.tour_stages)} étapes)" if tour else room.choice().label),
+                "equipes": room.teams, "joueurs": ", ".join(humans), "extensions": ", ".join(sorted(room.extensions))}
+
+    def _note_finish(self, room: Room, client: Optional[dict]) -> None:
+        """Note une fois l'arrivée de chaque course (une étape, pour un Grand Tour)."""
+        if room.ctl is None or room.ctl.phase != FINISHED or room.game is None:
+            return
+        key = (room.code, room.scene_id)
+        if key in self._finished:
+            return
+        self._finished.add(key)
+        winner = room.game.winner
+        self.suivi.note("course finie", client, partie=room.code, **self._race(room),
+                        vainqueur=f"{winner.name} — {room.team_label(winner.team)}" if winner else "")
 
     def _editor(self, method: str, route: str, query: dict, body: dict) -> dict:
         """Éditeur de parcours (page /editeur) : voir online/editor_api.py."""
@@ -151,6 +186,39 @@ class Api:
                 raise OnlineError("Sur le site en ligne, télécharge le fichier : l'enregistrement se fait sur ton PC.")
             return editor_api.save(self.lobby, body.get("name"), body.get("tiles"))
         raise OnlineError("Action inconnue.")
+
+
+def stats_page(api: Api) -> str:
+    """La page /stats : les parties ouvertes en ce moment et les derniers événements (depuis le dernier démarrage
+    du serveur ; tout l'historique est dans le tableur)."""
+    esc = html.escape
+    rooms = []
+    for room in list(api.lobby.rooms.values()):
+        if room.game is None:
+            phase = "salon"
+        elif room.ctl is not None and room.ctl.phase == FINISHED:
+            phase = "arrivée"
+        else:
+            phase = "en course"
+        names = ", ".join(p.name + (" (hôte)" if p.token == room.host else "") for p in room.players.values())
+        idle = int((time.monotonic() - room.touched) // 60)
+        rooms.append(f"<tr><td>{esc(room.code)}</td><td>{esc(room.choice().label)}</td><td>{phase}</td>"
+                     f"<td>{esc(names)}</td><td>il y a {idle} min</td></tr>")
+    columns = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "vainqueur", "appareil", "visiteur"]
+    events = "".join("<tr>" + "".join(f"<td>{esc(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
+                     for row in api.suivi.last(200))
+    sheet = "envoyé au tableur" if api.suivi.url else "pas de tableur (SUIVI_URL n'est pas réglée)"
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Suivi Flamme Rouge</title>
+<style>body{{font:14px system-ui,sans-serif;margin:16px;background:#0f172a;color:#e2e8f0}}
+h1{{font-size:20px}}h2{{font-size:16px;margin-top:24px}}.wrap{{overflow-x:auto}}
+table{{border-collapse:collapse;min-width:100%}}td,th{{border-bottom:1px solid #334155;padding:6px 8px;text-align:left;
+white-space:nowrap}}th{{color:#94a3b8;font-weight:600}}.muted{{color:#94a3b8}}</style></head><body>
+<h1>Suivi Flamme Rouge</h1><p class="muted">Depuis le dernier démarrage du serveur · {sheet}</p>
+<h2>Parties ouvertes ({len(rooms)})</h2><div class="wrap"><table>
+<tr><th>Code</th><th>Parcours</th><th>Où</th><th>Joueurs</th><th>Dernière action</th></tr>{"".join(rooms)}</table></div>
+<h2>Derniers événements</h2><div class="wrap"><table>
+<tr>{"".join(f"<th>{c}</th>" for c in columns)}</tr>{events}</table></div></body></html>"""
 
 
 def make_handler(api: Api):
@@ -188,7 +256,7 @@ def make_handler(api: Api):
                 except ValueError:
                     return self._json(400, {"error": "Requête illisible."})
             try:
-                self._json(200, api.handle(method, url.path, query, body))
+                self._json(200, api.handle(method, url.path, query, body, self._client()))
             except OnlineError as exc:
                 self._json(400, {"error": str(exc)})
             except (ValueError, TypeError):
@@ -197,10 +265,21 @@ def make_handler(api: Api):
                 print("Erreur :", repr(exc), file=sys.stderr)
                 self._json(500, {"error": "Erreur du serveur."})
 
+        def _client(self) -> dict:
+            """L'adresse du visiteur (derrière Render, la première de X-Forwarded-For) et son navigateur."""
+            forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            return {"ip": forwarded or self.client_address[0], "agent": self.headers.get("User-Agent") or ""}
+
         def do_GET(self) -> None:  # noqa: N802
-            path = urlparse(self.path).path
+            url = urlparse(self.path)
+            path = url.path
             if path.startswith("/api/"):
                 return self._api("GET")
+            if path == "/stats":  # le suivi, avec le mot de passe STATS_CLE (sinon : comme une page inconnue)
+                key = parse_qs(url.query).get("cle", [""])[0]
+                if not api.suivi.allows(key):
+                    return self._send(404, b"Introuvable", "text/plain; charset=utf-8")
+                return self._send(200, stats_page(api).encode("utf-8"), "text/html; charset=utf-8")
             name = STATIC_FILES.get(path)
             if name is None:
                 return self._send(404, b"Introuvable", "text/plain; charset=utf-8")
@@ -227,7 +306,8 @@ class GameServer(ThreadingHTTPServer):
 def start_server(host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> GameServer:
     """Le serveur prêt à écouter (port 0 : un port libre, voir `server_address`). Quitte si le port est pris."""
     try:
-        httpd = GameServer((host, port), make_handler(Api(local=host in ("127.0.0.1", "localhost", "::1"))))
+        api = Api(local=host in ("127.0.0.1", "localhost", "::1"), suivi=Suivi.from_env())
+        httpd = GameServer((host, port), make_handler(api))
     except OSError:
         print(f"Le port {port} est déjà utilisé : un serveur Flamme Rouge tourne sans doute déjà "
               f"(ferme sa fenêtre), ou choisis-en un autre avec --port.")

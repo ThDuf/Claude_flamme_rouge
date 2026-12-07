@@ -104,6 +104,52 @@ l'empreinte SHA-256 du mot au nom du fichier et au menu (simple ou non). Le mot 
 `python -c "import hashlib; print(hashlib.sha256('NOUVEAU-MOT'.encode()).hexdigest())"`, puis remplacer
 l'empreinte. Le fichier du parcours, lui, reste lisible par qui consulte le dépôt.
 
+## Suivi des connexions
+
+Le serveur note qui joue (`online/suivi.py`) : chaque **création** de partie, chaque joueur qui **rejoint**,
+chaque **course lancée** et chaque **course finie**, avec la date, le nom choisi, le code de la partie, le
+parcours, les joueurs, le vainqueur, le type d'appareil (téléphone, tablette, ordinateur) et une empreinte
+anonyme du visiteur. L'adresse IP n'est jamais gardée : seulement son empreinte salée, qui permet de compter les
+visiteurs différents sans savoir qui ils sont. La page d'accueil le signale en une ligne.
+
+Les événements vont à trois endroits :
+- le journal du serveur (Render → le service → **Logs**), une ligne `[suivi] {...}` chacun ;
+- la page **/stats** (`https://…onrender.com/stats?cle=MOT`) : les parties ouvertes et les 200 derniers
+  événements depuis le dernier démarrage ; sans le bon mot, la page répond « Introuvable » ;
+- un **tableur Google Sheets**, qui garde tout l'historique (sur l'offre gratuite de Render, la mémoire et le
+  disque s'effacent à chaque redémarrage).
+
+### Brancher le tableur (une fois)
+
+1. Créer un tableur Google Sheets vide (par exemple « Suivi Flamme Rouge »).
+2. Dans le tableur : **Extensions** → **Apps Script**. Remplacer le code par celui-ci, puis enregistrer :
+
+   ```javascript
+   const COLONNES = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "equipes", "extensions",
+                     "vainqueur", "lien_secret", "menu_simple", "appareil", "visiteur"];
+
+   function doPost(e) {
+     const ligne = JSON.parse(e.postData.contents);
+     const feuille = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+     if (feuille.getLastRow() === 0) feuille.appendRow(COLONNES);
+     feuille.appendRow(COLONNES.map((c) => (c in ligne ? ligne[c] : "")));
+     return ContentService.createTextOutput("ok");
+   }
+   ```
+
+3. **Déployer** → **Nouveau déploiement** → type **Application Web** ; « Exécuter en tant que » : **Moi** ;
+   « Qui a accès » : **Tout le monde**. Autoriser l'accès au tableur, puis copier l'**URL de l'application Web**
+   (elle finit par `/exec`).
+4. Sur Render : le service → **Environment** → ajouter trois variables, puis enregistrer (le site redémarre) :
+   - `SUIVI_URL` : l'URL copiée à l'étape 3 ;
+   - `SUIVI_SEL` : un mot quelconque, long, gardé secret (le sel de l'empreinte des visiteurs) ;
+   - `STATS_CLE` : le mot de passe de la page /stats.
+
+Ces trois valeurs ne vont jamais dans le dépôt. L'URL du script permet seulement d'ajouter des lignes au
+tableur, pas de le lire ; si elle fuit, refaire un déploiement du script (nouvelle URL) et changer `SUIVI_URL`.
+Sans `SUIVI_URL`, rien ne part au tableur ; sans `STATS_CLE`, la page /stats n'existe pas. L'envoi se fait en
+arrière-plan : si Google ne répond pas, le jeu continue et l'événement reste dans le journal.
+
 ## Sécurité
 
 - Le serveur tourne chez Render, pas sur ton PC : ton adresse IP n'est pas montrée et aucun port n'est ouvert
@@ -111,6 +157,7 @@ l'empreinte. Le fichier du parcours, lui, reste lisible par qui consulte le dép
 - Il ne sert que les pages du jeu et de l'éditeur (`online/static`) et l'API du jeu : aucun accès au reste du dépôt ;
   sur Render, l'éditeur n'écrit aucun fichier.
 - Toute personne qui a le lien peut ouvrir la page ; pour entrer dans une partie, il faut son code.
+- Le suivi (voir « Suivi des connexions ») ne garde jamais l'adresse IP, seulement une empreinte salée.
 
 - Animations (bouton « Animations », réglage de chaque navigateur) : les coureurs roulent pendant le mouvement
   (l'un après l'autre, du premier au dernier) et l'aspiration ; pluie, vent et soleil animés sur la carte et le
