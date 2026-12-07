@@ -91,6 +91,25 @@ html.opening body { overflow: hidden; }
   .preview-tools, .seat-kind) { display: none !important; }
 #lobby.simple-menu #preview { visibility: hidden; } /* jamais la carte 2D : rien tant que la 3D charge */
 #race.simple-menu #iso { display: none; } /* la course reste en 3D */
+/* menu simple sur téléphone (une seule colonne) : le parcours en 3D en grand tout en haut, sans profil ; dessous le
+   nombre d'équipes et les places, puis le bouton Lancer, et le lien à partager en dernier */
+@media (max-width: 900px) {
+  #lobby.simple-menu .lobby-grid { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  #lobby.simple-menu :is(.lobby-left, .lobby-grid > .card:last-child) { display: contents; }
+  #lobby.simple-menu #parcours-title { order: 1; margin: 0; }
+  #lobby.simple-menu .preview-layer { order: 2; height: 58vh; height: 58svh; min-height: 260px; }
+  #lobby.simple-menu .preview-layer #preview { position: absolute; inset: 0; height: 100%; margin: 0; }
+  #lobby.simple-menu .preview-layer :is(#preview3d, .loading3d) { top: 0; border-radius: 10px; }
+  #lobby.simple-menu .lobby-left > .card:last-child { order: 3; }
+  #lobby.simple-menu #guest-settings { order: 4; margin: 0; }
+  #lobby.simple-menu .lobby-grid > .card:last-child > .row.space { order: 5; margin: 0; }
+  #lobby.simple-menu #start { flex: 1; }
+  #lobby.simple-menu #lobby-details { display: none; }
+  #lobby.simple-menu #lobby-error { order: 6; margin: 0; }
+  #lobby.simple-menu #lobby-error:empty, #lobby.simple-menu #guest-settings:empty { display: none; }
+  #lobby.simple-menu .lobby-left > .card:first-child { order: 7; }
+  #lobby.simple-menu #preview-profile { display: none; }
+}
 /* la même roue sur le plateau, tant que la 3D charge */
 .loading3d { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: var(--bg); }
 .preview-layer :is(#preview3d, .loading3d) { top: 10px; border-radius: 6px; } /* sous la marge du canvas */
