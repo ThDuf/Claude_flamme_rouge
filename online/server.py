@@ -190,7 +190,7 @@ class Api:
 
 def stats_page(api: Api) -> str:
     """La page /stats : les parties ouvertes en ce moment et les derniers événements (depuis le dernier démarrage
-    du serveur : rien n'est gardé ailleurs)."""
+    du serveur ; tout l'historique est dans le tableur)."""
     esc = html.escape
     rooms = []
     for room in list(api.lobby.rooms.values()):
@@ -207,13 +207,14 @@ def stats_page(api: Api) -> str:
     columns = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "vainqueur", "appareil", "visiteur"]
     events = "".join("<tr>" + "".join(f"<td>{esc(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
                      for row in api.suivi.last(200))
+    sheet = "envoyé au tableur" if api.suivi.url else "pas de tableur (SUIVI_URL n'est pas réglée)"
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Suivi Flamme Rouge</title>
 <style>body{{font:14px system-ui,sans-serif;margin:16px;background:#0f172a;color:#e2e8f0}}
 h1{{font-size:20px}}h2{{font-size:16px;margin-top:24px}}.wrap{{overflow-x:auto}}
 table{{border-collapse:collapse;min-width:100%}}td,th{{border-bottom:1px solid #334155;padding:6px 8px;text-align:left;
 white-space:nowrap}}th{{color:#94a3b8;font-weight:600}}.muted{{color:#94a3b8}}</style></head><body>
-<h1>Suivi Flamme Rouge</h1><p class="muted">Depuis le dernier démarrage du serveur (un redémarrage efface tout)</p>
+<h1>Suivi Flamme Rouge</h1><p class="muted">Depuis le dernier démarrage du serveur · {sheet}</p>
 <h2>Parties ouvertes ({len(rooms)})</h2><div class="wrap"><table>
 <tr><th>Code</th><th>Parcours</th><th>Où</th><th>Joueurs</th><th>Dernière action</th></tr>{"".join(rooms)}</table></div>
 <h2>Derniers événements</h2><div class="wrap"><table>
