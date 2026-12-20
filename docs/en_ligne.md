@@ -194,6 +194,19 @@ Les événements vont à trois endroits :
      depart[0] = ""; // le départ n'a pas été noté (serveur redémarré entre-temps ?) : une ligne quand même
      feuille.appendRow(depart.concat(valeurs(ligne, ["date", "vainqueur"])));
    }
+
+   // Vérifications :
+   //   - ouvrir l'URL /exec dans le navigateur : cette version répond le texte ci-dessous (l'ancienne : une erreur
+   //     « Script function not found: doGet ») ;
+   //   - dans l'éditeur, choisir la fonction « essai » puis Exécuter : une ligne d'essai arrive dans les onglets.
+   function doGet() {
+     return ContentService.createTextOutput("Suivi Flamme Rouge : version avec les onglets Journal, Parties et Chat");
+   }
+
+   function essai() {
+     doPost({ postData: { contents: JSON.stringify({ date: "essai", evenement: "chat", nom: "essai", partie: "TEST",
+                                                     message: "ligne d'essai, à effacer" }) } });
+   }
    ```
 
 3. **Déployer** → **Nouveau déploiement** → type **Application Web** ; « Exécuter en tant que » : **Moi** ;
