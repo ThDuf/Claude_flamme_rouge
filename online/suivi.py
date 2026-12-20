@@ -57,6 +57,7 @@ class Suivi:
                  send=None, clock=time.time, echo: bool = True) -> None:
         """`send(url, data)` remplace l'envoi HTTP (tests) ; `echo` : écrire aussi dans le journal du serveur."""
         self.url = url or None
+        self._random_salt = not salt
         self.salt = salt or secrets.token_hex(16)  # sans SUIVI_SEL : une empreinte qui change à chaque démarrage
         self.stats_key = stats_key or None
         self.recent: deque = deque(maxlen=MAX_RECENT)
@@ -71,7 +72,9 @@ class Suivi:
 
     @classmethod
     def from_env(cls) -> "Suivi":
-        return cls(os.environ.get("SUIVI_URL"), os.environ.get("SUIVI_SEL"), os.environ.get("STATS_CLE"))
+        def env(name):  # sans les espaces ni retours à la ligne collés par erreur autour de la valeur
+            return (os.environ.get(name) or "").strip() or None
+        return cls(env("SUIVI_URL"), env("SUIVI_SEL"), env("STATS_CLE"))
 
     def visitor(self, ip: str) -> str:
         """Une empreinte courte de l'adresse IP (jamais l'adresse elle-même)."""
@@ -104,7 +107,11 @@ class Suivi:
 
     def allows(self, key) -> bool:
         """Le mot de passe de /stats est-il le bon ? (toujours non si STATS_CLE n'est pas réglée)"""
-        return bool(self.stats_key) and hmac.compare_digest(str(key or ""), self.stats_key)
+        return bool(self.stats_key) and hmac.compare_digest(str(key or "").strip(), self.stats_key)
+
+    def status(self) -> dict:
+        """Ce que le suivi a reçu de Render (sans aucune valeur) : pour vérifier les réglages, via /api/info."""
+        return {"tableur": bool(self.url), "stats": bool(self.stats_key), "sel": not self._random_salt}
 
     # ------------------------------------------------------------------ envoi au tableur
 
