@@ -191,16 +191,16 @@
     </div>
     <div id="revealed" class="revealed"></div>
     <div class="race-bottom">
+      <!-- qui joue quelle couleur : ici, au-dessus de la main, sur un grand écran ; sinon à droite de la ligne du titre
+           (lineup-head) -->
+      <div class="lineup lineup-side card" aria-label="Qui joue quelle couleur"></div>
       <section class="card hand player-only">
-        <div class="lineup lineup-hand" aria-label="Qui est qui"></div>
         <div id="hand-title" class="hand-title"></div>
         <div id="hand" class="cards"></div>
         <div id="my-riders" class="muted small"></div>
       </section>
       <section class="race-right">
         <button class="primary big" id="action" disabled></button>
-        <!-- qui joue quelle couleur : ici sur un grand écran, sinon à droite de la ligne du titre (lineup-head) -->
-        <div class="lineup lineup-side card" aria-label="Qui joue quelle couleur"></div>
         <div class="log card" id="log"></div>
         <!-- chat entre les joueurs du salon, sous le journal ; caché tant qu'on est seul -->
         <div class="chat card player-only hidden" id="chat">

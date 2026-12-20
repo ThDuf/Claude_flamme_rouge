@@ -341,12 +341,6 @@ a.room-chip { color: var(--text); text-decoration: none; }
   .lineup-head .lineup-row { gap: 6px; }
   .lineup-head .lineup-who { max-width: 130px; }
   .lineup-head .lineup-color { display: none; }
-  /* le même, au-dessus des cartes, avec les étiquettes des coureurs : deux équipes par ligne */
-  .lineup-hand { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; font-size: 13px;
-                 margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-  .lineup-hand .lineup-row { gap: 4px; }
-  .lineup-hand .rider { font-size: 12px; padding: 0 4px; }
-  .lineup-hand .lineup-color { display: none; }
   .log > div:not(.heading) { margin: 2px 0; }
 }
 
@@ -422,33 +416,29 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race #action { padding: 12px 8px; white-space: normal; }
 }
 
-/* fenêtre basse : des cartes un peu moins hautes, la main tient sans défiler avec 6 équipes au-dessus */
-@media (min-width: 1000px) and (max-width: 1499px) and (min-height: 500px) and (max-height: 760px) {
-  body:not(.tv) #race .rider-hand .cards button { height: 64px; }
-}
-
 /* ordinateur portable : pas la place pour les deux, l'onglet « Chat » met le chat à la place du journal */
 @media (min-width: 1000px) and (max-width: 1499.98px) and (min-height: 500px) {
   body:not(.tv) #chat-tab:not(.hidden) { display: block; }
   body:not(.tv):not(.chat-open) #race .chat, body:not(.tv).chat-open #race .log { display: none; }
 }
 
-/* grand écran : à gauche, la main puis, en bas, la caméra, les boutons et les cartes du tour ; au milieu, le plateau
-   et le profil sur toute la hauteur ; à droite, le journal (étroit), le chat dessous et le bouton d'action */
+/* grand écran : à gauche, qui joue quelle couleur, la main puis, en bas, la caméra, les boutons et les cartes du tour ;
+   au milieu, le plateau et le profil sur toute la hauteur ; à droite, le journal (étroit), le chat dessous et le bouton d'action */
 @media (min-width: 1500px) {
   body:not(.tv) #race.screen {
     grid-template-columns: minmax(330px, 360px) minmax(0, 1fr) 260px;
     column-gap: 18px;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-    grid-template-areas: "head head head" "tour tour tour" "hand board right" "tools board right"
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "head head head" "tour tour tour" "who board right" "hand board right" "tools board right"
                          "revealed board right" "error replay right";
   }
   body:not(.tv) #race > .race-bottom { display: contents; }
   body:not(.tv) #race .hand { grid-area: hand; margin: 0; max-height: 100%; padding: 16px; }
   body:not(.tv) #race .rider-hand .cards button { height: 96px; }
   body:not(.tv) #race .race-right { grid-area: right; align-self: stretch; min-height: 0; }
-  body:not(.tv) .lineup-head { display: none; } /* au-dessus du journal, il y a la place */
-  body:not(.tv) #race .lineup-side { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; flex: none; }
+  body:not(.tv) .lineup-head { display: none; } /* au-dessus de la main, il y a la place */
+  body:not(.tv) #race .lineup-side { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px;
+                                        grid-area: who; align-self: start; margin-bottom: 10px; }
   body:not(.tv) #race .log { flex: 1 1 0; min-height: 120px; padding: 10px 12px; }
   body:not(.tv) #race .chat { min-height: 120px; }
   body:not(.tv) #race > .tools { margin: 12px 0; }
@@ -458,6 +448,22 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .camera-stops button { padding: 2px 4px; font-size: 13px; }
   body:not(.tv) #race > #replay { margin: 10px 0 0; }
   body:not(.tv) #race .deck-panel { bottom: 76px; border-radius: 0 0 0 10px; } /* le bouton d'action reste visible */
+}
+
+/* grand écran mais fenêtre basse : la colonne de gauche se resserre petit à petit, pour que la main tienne sans défiler */
+@media (min-width: 1500px) and (max-height: 917px) {
+  body:not(.tv) #race .hand { padding: 10px 16px; }
+  body:not(.tv) #race .rider-hand .cards button { height: clamp(54px, calc(24vh - 124px), 96px); }
+  body:not(.tv) #race .lineup-side { gap: 2px; padding: 6px 16px; font-size: 14px; line-height: 18px; }
+}
+@media (min-width: 1500px) and (max-height: 840px) {
+  body:not(.tv) #race #my-riders { display: none; } /* dans l'onglet « Deck » */
+  body:not(.tv) .deck-mine { display: block; }
+}
+@media (min-width: 1500px) and (max-height: 755px) { /* à 5 ou 6 équipes, deux par ligne, sans le nom de la couleur */
+  body:not(.tv) #race .lineup-side:has(.lineup-row:nth-child(5)) { display: grid; gap: 4px 12px;
+                                                                  grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lineup-side:has(.lineup-row:nth-child(5)) .lineup-color { display: none; }
 }
 
 /* tuto des règles, avant le premier tour de chaque course */

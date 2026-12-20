@@ -1534,18 +1534,14 @@ function renderRace(state, previousVersion, hadRace) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
-// qui joue quelle couleur : le numéro de l'équipe sur sa couleur (comme 1R, 1S sur le plateau), puis le joueur ;
-// au-dessus des cartes (lineup-hand), les étiquettes de ses deux coureurs à la place du numéro
+// qui joue quelle couleur : le numéro de l'équipe sur sa couleur (comme 1R, 1S sur le plateau), puis le joueur
 function renderLineup(state) {
   for (const box of document.querySelectorAll(".lineup")) {
     box.innerHTML = "";
-    const byRider = box.classList.contains("lineup-hand");
     for (const t of state.race.lineup) {
-      const tags = byRider ? state.race.riders.filter((r) => r.team === t.team).map((r) => r.name).sort() :
-        [String(t.team + 1)];
       const mine = state.me.teams.includes(t.team);
       box.append(el("div", { class: "lineup-row", title: `Équipe ${t.team + 1}, ${t.color}` },
-        ...tags.map((tag) => riderTag(tag, t.team)), el("span", { class: "lineup-who" }, t.who + (mine ? " (toi)" : "")),
+        riderTag(String(t.team + 1), t.team), el("span", { class: "lineup-who" }, t.who + (mine ? " (toi)" : "")),
         el("span", { class: "lineup-color" }, t.color)));
     }
   }
@@ -1620,9 +1616,9 @@ function renderDecks(race) {
         el("span", { class: "mini-count" }, "×" + c.count)));
     }
     box.append(cards);
-    const mine = race.my_riders.find((r) => r.name === d.name); // téléphone : cette ligne n'est pas sous la main
+    const mine = race.my_riders.find((r) => r.name === d.name); // téléphone, fenêtre basse : cette ligne n'est pas sous la main
     if (mine) {
-      box.append(el("p", { class: "muted small phone-only" },
+      box.append(el("p", { class: "muted small phone-only deck-mine" },
         `case ${mine.position} · pioche ${mine.draw} · recyclage ${mine.recycle} · fatigue ${mine.fatigue}`));
     }
     body.append(box);
