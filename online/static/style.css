@@ -204,6 +204,39 @@ html.opening body { overflow: hidden; }
 .mini-count { font-size: 13px; font-weight: 700; color: var(--muted); }
 .mini.fatigue { background: #94a3b8; }
 
+/* lien secret, à l'arrivée : vers le site complet. Un bandeau sous le podium ; un dossard à sa droite quand il y a
+   la place (le podium laisse un quart de la largeur de chaque côté) */
+#race.simple-menu > .board { position: relative; container-type: inline-size; }
+body:not(.tv) #race:has(#more-site:not(.hidden)) #map-layer { background: var(--panel); } /* pas d'herbe autour du podium */
+.more-site { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+             margin-top: 6px; padding: 10px 12px 10px 40px; border-radius: 8px; overflow: hidden;
+             background: #f8fafc; color: #0f172a; text-decoration: none; }
+.more-site b { color: #0f172a; font-size: 19px; font-weight: 800; line-height: 1.1; }
+.more-site .bib-band { position: absolute; left: 0; top: 0; bottom: 0; width: 28px; background: #d92d30; font-size: 0; }
+.more-site .bib-text { display: none; }
+.more-site .bib-go { padding: 9px 14px; border-radius: 6px; background: #d92d30; color: #fff; font-size: 14px; font-weight: 700;
+                     white-space: nowrap; }
+.more-site:hover .bib-go { background: #b91c1f; }
+.more-site:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (min-height: 700px) {
+  @container (min-width: 930px) {
+    .more-site { position: absolute; right: 26px; top: 84px; z-index: 6; width: 212px; display: block; margin: 0;
+                 padding: 0 14px 20px; text-align: center; transform: rotate(3deg); box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+                 /* les quatre trous d'épingle */
+                 background: radial-gradient(circle 5px, #0b1220 60%, #94a3b8 65% 95%, #0000) 4px 38px / 14px 14px no-repeat,
+                             radial-gradient(circle 5px, #0b1220 60%, #94a3b8 65% 95%, #0000) right 4px top 38px / 14px 14px no-repeat,
+                             radial-gradient(circle 5px, #0b1220 60%, #94a3b8 65% 95%, #0000) 4px calc(100% - 5px) / 14px 14px no-repeat,
+                             radial-gradient(circle 5px, #0b1220 60%, #94a3b8 65% 95%, #0000) right 4px bottom 5px / 14px 14px no-repeat,
+                             #f8fafc; }
+    .more-site .bib-band { position: static; display: block; width: auto; margin: 0 -14px 16px; padding: 8px 0; color: #fff;
+                           font-size: 13px; font-weight: 800; letter-spacing: .08em; }
+    .more-site b { display: block; font-size: 25px; }
+    .more-site .bib-text { display: block; margin: 8px 4px 12px; font-size: 14px; line-height: 1.35; color: #334155;
+                           text-wrap: balance; }
+    .more-site .bib-go { display: inline-block; }
+  }
+}
+
 /* écran partagé (?watch=1) : le plateau pour tout le monde, sans rien de privé ni bouton de jeu */
 body.tv .player-only, body.tv #action, body.tv #deck-tab, body.tv #deck-panel, body.tv #back-lobby,
 body.tv #host-settings, body.tv #teams, body.tv #start, body.tv #seats button, body.tv #seats select,
