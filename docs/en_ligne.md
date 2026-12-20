@@ -98,8 +98,9 @@ avec son code, comme d'habitude, sans avoir besoin du lien. Les autres parties n
 le choisir. Après la création, l'adresse ne montre plus que le code de la partie.
 
 Un parcours caché peut aussi avoir un second lien, celui du **menu simple** : le salon n'affiche que le nom du
-parcours, sa vue 3D (d'emblée, sans toucher au réglage du navigateur) et le nombre d'équipes (2 à 4) ; ni choix du
-parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse aussi ces réglages). La course
+parcours, sa vue 3D (d'emblée, sans toucher au réglage du navigateur) et le nombre d'équipes (2 à 6 ; à 5 ou 6,
+l'extension Peloton se met toute seule), avec une petite case « météo » à côté ; ni choix du parcours, ni Grand Tour,
+ni autres extensions, ni type des places (le serveur refuse aussi ces réglages). La course
 reste en 3D : jamais la carte 2D (rien tant que la 3D charge), pas de bouton « Vue 3D ».
 
 Un lien secret mène droit au salon : la partie se crée dès l'ouverture de la page, au dernier nom utilisé sur ce
@@ -156,6 +157,9 @@ n'est écrit sur le serveur : on télécharge le fichier.
 - `online/rooms.py` : salons, places, déroulement (sans réseau, testé dans `tests/test_online.py`).
 - `online/server.py` : serveur HTTP ; le navigateur demande l'état environ deux fois par seconde
   (`/api/state?since=<version>` ne renvoie rien si rien n'a changé).
+- Chat de la course : `POST /api/chat` ajoute un message au salon (100 gardés, 200 caractères au plus) ; il part avec
+  `/api/state?chat=<dernier reçu>`, sans changer `version`, donc sans redessiner la course. Sous le journal sur un grand
+  écran, derrière l'onglet « Chat » (avec le nombre de non lus) sur un portable ou un téléphone ; caché si on est seul.
 - `online/static/` : les pages du jeu et de l'éditeur ; `draw.js` dessine les formes de `boardview.py` sur des
   `<canvas>`.
 - Animations : le serveur envoie la route sans les coureurs, la géométrie de la route en pixels (bords droit et

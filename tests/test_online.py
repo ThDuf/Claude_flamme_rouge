@@ -521,6 +521,35 @@ def test_a_hidden_course_opens_only_with_its_secret_link(monkeypatch):
     assert race["scene"]["name"] == "Ile d'Aix" and race["scene"]["n"] == 101
 
 
+def test_the_simple_menu_link_goes_up_to_six_teams_with_peloton(monkeypatch):
+    import hashlib
+
+    from online import rooms
+
+    monkeypatch.setitem(rooms.HIDDEN_SECRETS, hashlib.sha256(b"menu-de-test").hexdigest(), ("Ile d'Aix", True))
+    api = Api()
+    host = call(api, "/api/create", name="Alice", secret="menu-de-test")
+    ids = {"code": host["code"], "token": host["token"]}
+
+    def lobby(teams):
+        call(api, "/api/settings", teams=teams, **ids)
+        return call(api, "/api/state", "GET", **ids)["lobby"]
+
+    assert lobby(5)["extensions"] == ["peloton"]  # Peloton se met tout seul...
+    assert lobby(4)["extensions"] == []  # ... et s'enlève en revenant au jeu de base
+    six = lobby(6)
+    assert six["extensions"] == ["peloton"] and len(six["seats"]) == 6 and not six["breakaway_available"]
+    call(api, "/api/settings", extensions=["meteo"], **ids)  # la météo s'ajoute à Peloton
+    assert lobby(6)["extensions"] == ["meteo", "peloton"]
+    assert lobby(4)["extensions"] == ["meteo"]  # et elle reste quand Peloton s'en va
+    lobby(6)
+    call(api, "/api/seat", team=5, **ids)
+    call(api, "/api/start", **ids)
+    game = api.lobby.room(host["code"]).game
+    assert call(api, "/api/state", "GET", **ids)["race"]["weather"]
+    assert len(game.riders) == 12 and len({(r.position, r.lane) for r in game.riders}) == 12  # tous sur la grille
+
+
 def test_the_simple_menu_link_only_sets_the_number_of_teams(monkeypatch):
     import hashlib
 
@@ -531,14 +560,36 @@ def test_the_simple_menu_link_only_sets_the_number_of_teams(monkeypatch):
     host = call(api, "/api/create", name="Alice", secret="menu-de-test")
     code, token = host["code"], host["token"]
     lobby = call(api, "/api/state", "GET", code=code, token=token)["lobby"]
-    assert lobby["simple_menu"] is True and lobby["max_teams"] == 4 and lobby["parcours"] == "secret:Ile d'Aix"
+    assert lobby["simple_menu"] is True and lobby["max_teams"] == 6 and lobby["parcours"] == "secret:Ile d'Aix"
     call(api, "/api/settings", code=code, token=token, teams=3)  # le nombre d'équipes : oui
     assert call(api, "/api/state", "GET", code=code, token=token)["lobby"]["teams"] == 3
-    for forbidden in ({"parcours": "officiel:Avenue Corso Paseo"}, {"extensions": ["meteo"]}, {"mode": "tour"},
-                      {"teams": 5}):
+    for forbidden in ({"parcours": "officiel:Avenue Corso Paseo"}, {"extensions": ["peloton"]}, {"mode": "tour"},
+                      {"teams": 7}):
         with pytest.raises(OnlineError):  # tout le reste : non
             call(api, "/api/settings", code=code, token=token, **forbidden)
     call(api, "/api/start", code=code, token=token)
     assert call(api, "/api/state", "GET", code=code, token=token)["race"]["simple_menu"] is True  # course en 3D
     plain = call(api, "/api/create", name="Bob")  # une partie ordinaire n'a pas le menu simple
     assert call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]["simple_menu"] is False
+
+
+def test_chat_reaches_everyone_without_resending_the_race():
+    api = Api()
+    code, alice, bob = lobby_of_two(api)
+    call(api, "/api/start", code=code, token=alice)
+    version = call(api, "/api/state", "GET", code=code, token=bob)["version"]
+    call(api, "/api/chat", code=code, token=alice, text="  Salut\n Bob ! ")
+    got = call(api, "/api/state", "GET", code=code, token=bob, since=version, chat=0)
+    assert got["same"] is True  # la course n'est pas renvoyée, seulement le message
+    assert got["chat"] == [{"id": 1, "name": "Alice", "team": 0, "text": "Salut Bob !"}]
+    assert "chat" not in call(api, "/api/state", "GET", code=code, token=bob, since=version, chat=1)
+    assert call(api, "/api/state", "GET", code=code, token=bob, chat=0)["chat"]  # page rechargée : tout revient
+    assert "chat" not in call(api, "/api/state", "GET", code=code, watch=1, chat=0)  # écran partagé : rien
+    with pytest.raises(OnlineError):
+        call(api, "/api/chat", code=code, token=bob, text="   ")
+    with pytest.raises(OnlineError):  # il faut être dans le salon
+        call(api, "/api/chat", code=code, token="inconnu", text="coucou")
+    for i in range(130):
+        call(api, "/api/chat", code=code, token=bob, text="x" * 500)
+    chat = call(api, "/api/state", "GET", code=code, token=alice, chat=0)["chat"]
+    assert len(chat) == 100 and chat[-1]["id"] == 131 and len(chat[-1]["text"]) == 200
