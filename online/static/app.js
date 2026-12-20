@@ -1525,16 +1525,48 @@ function renderRace(state, previousVersion, hadRace) {
   // téléphone : pas de bouton grisé sous les cartes ; celui qu'on vient de toucher reste en place jusqu'à la réponse
   action.classList.toggle("idle", action.disabled);
   renderTourInfo(race);
+  renderLineup(state);
   showChat(!session.watch && state.players.length > 1); // seul dans le salon : personne à qui parler
 
   // journal
   log.innerHTML = "";
-  for (const line of race.log) {
-    const div = el("div", { class: line.heading ? "heading" : "" }, line.text);
-    if (line.team != null) div.style.color = TEAM_TEXT[line.team];
-    log.append(div);
-  }
+  for (const line of race.log) log.append(logLine(race, line));
   if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+// qui joue quelle couleur : le numéro de l'équipe sur sa couleur (comme 1R, 1S sur le plateau), puis le joueur ;
+// au-dessus des cartes (lineup-hand), les étiquettes de ses deux coureurs à la place du numéro
+function renderLineup(state) {
+  for (const box of document.querySelectorAll(".lineup")) {
+    box.innerHTML = "";
+    const byRider = box.classList.contains("lineup-hand");
+    for (const t of state.race.lineup) {
+      const tags = byRider ? state.race.riders.filter((r) => r.team === t.team).map((r) => r.name).sort() :
+        [String(t.team + 1)];
+      const mine = state.me.teams.includes(t.team);
+      box.append(el("div", { class: "lineup-row", title: `Équipe ${t.team + 1}, ${t.color}` },
+        ...tags.map((tag) => riderTag(tag, t.team)), el("span", { class: "lineup-who" }, t.who + (mine ? " (toi)" : "")),
+        el("span", { class: "lineup-color" }, t.color)));
+    }
+  }
+}
+
+// une ligne du journal ; sur ordinateur, chaque coureur y est une étiquette de couleur suivie du nom du joueur
+function logLine(race, line) {
+  const div = el("div", { class: line.heading ? "heading" : "" });
+  if (line.team != null) div.style.color = TEAM_TEXT[line.team];
+  if (!DESKTOP.matches || line.heading) {
+    div.append(line.text);
+    return div;
+  }
+  const who = (team) => race.lineup[team].who;
+  const riders = new Map(race.riders.map((r) => [r.name, r.team]));
+  const text = line.text.replace(" (IA)", "").replace(/^Équipe (\d)/, (all, n) => `${all} (${who(n - 1)})`);
+  for (const part of text.split(/(\b\d(?:[RS]|P\d)\b)/)) {
+    if (riders.has(part)) div.append(riderTag(part, riders.get(part)), " ", el("b", {}, who(riders.get(part))));
+    else div.append(part);
+  }
+  return div;
 }
 
 function renderHands(race) {
@@ -1824,6 +1856,9 @@ async function start() {
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1" && !PHONE.matches); // sur un téléphone il couvrirait le plateau
   setupPhone();
+  DESKTOP.addEventListener("change", () => { // le journal ne s'écrit pas pareil
+    if (session.state && session.state.race) renderRace(session.state);
+  });
   $("chat-form").addEventListener("submit", sendChat);
   setupTuto();
   setupCamera();

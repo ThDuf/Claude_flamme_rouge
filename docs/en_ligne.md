@@ -65,7 +65,8 @@ qui rejoint avec le code.
   tournée dans le sens du vent. Dans le salon, le même bouton montre en 3D le parcours choisi.
 - Sur un ordinateur (fenêtre de 1000 px de large et plus, 500 px de haut au moins), le salon et la course tiennent dans la
   fenêtre, sans défiler : la main à gauche du plateau, le journal et le bouton d'action dessous ; sur un grand écran
-  (1500 px et plus), ces deux-là passent à droite, et la caméra, les boutons et les cartes du tour vont sous la main.
+  (1500 px et plus), ces deux-là passent à droite, sous un résumé de qui joue quelle couleur (sur un écran plus petit,
+  il est à droite de la ligne du titre ; il est aussi au-dessus des cartes, avec les étiquettes des coureurs ; le journal donne aussi le nom du joueur de chaque coureur), et la caméra, les boutons et les cartes du tour vont sous la main.
   Three.js est servi par le site
   lui-même (`online/static/vendor/`) : la 3D marche aussi sans internet, en local.
 - Caméra : une barre à quatre crans, peloton, tête de course, tous les coureurs (dans le cadre, avec les
