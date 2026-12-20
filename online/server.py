@@ -87,7 +87,7 @@ class Api:
         if method == "GET" and path == "/api/info":
             return {"parcours": self.lobby.parcours_list(), "local": self.local, "teams": TEAM_COLORS,
                     "extensions": [{"key": k, "label": v[0], "description": v[1]} for k, v in EXTENSIONS.items()],
-                    "seat_kinds": SEAT_KINDS, "colors": FX_COLORS}
+                    "seat_kinds": SEAT_KINDS, "colors": FX_COLORS, "suivi": self.suivi.status()}
         if method == "POST" and path == "/api/create":
             room, player = self.lobby.create(body.get("name"), body.get("secret"))
             self.suivi.note("création", client, nom=player.name, partie=room.code, parcours=room.choice().label,

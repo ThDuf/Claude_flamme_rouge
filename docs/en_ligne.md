@@ -144,11 +144,11 @@ Les événements vont à trois endroits :
                     "lien secret", "menu simple", "finie le", "vainqueur"];
    const CHAT = ["date", "partie", "parcours", "nom", "message", "appareil", "visiteur"];
 
+   // un onglet par son nom, créé s'il manque (Journal en premier) ; les anciens onglets restent tels quels
    function onglet(tableur, nom, colonnes, premier) {
-     let feuille = premier ? tableur.getSheets()[0] : tableur.getSheetByName(nom);
-     if (!feuille) feuille = tableur.insertSheet(nom);
+     let feuille = tableur.getSheetByName(nom);
+     if (!feuille) feuille = premier ? tableur.insertSheet(nom, 0) : tableur.insertSheet(nom);
      if (feuille.getLastRow() === 0) {
-       if (premier) feuille.setName(nom);
        feuille.appendRow(colonnes);
        feuille.setFrozenRows(1);
      }

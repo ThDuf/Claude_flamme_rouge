@@ -82,3 +82,13 @@ def test_chat_messages_are_kept():
     row = suivi.last(1)[0]
     assert row["evenement"] == "chat" and row["nom"] == "Alice" and row["message"] == "bonne course !"
     assert row["partie"] == created["code"]
+
+
+def test_settings_from_render_ignore_stray_spaces(monkeypatch):
+    monkeypatch.setenv("STATS_CLE", " suivi\n")
+    monkeypatch.setenv("SUIVI_SEL", "sel ")
+    monkeypatch.delenv("SUIVI_URL", raising=False)
+    suivi = Suivi.from_env()
+    assert suivi.allows("suivi") and suivi.allows("suivi ") and not suivi.allows("Suivi")
+    assert suivi.status() == {"tableur": False, "stats": True, "sel": True}
+    assert Api(suivi=suivi).handle("GET", "/api/info", {}, {})["suivi"] == suivi.status()
