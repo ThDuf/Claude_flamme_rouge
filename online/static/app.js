@@ -1084,6 +1084,9 @@ function drawBoard() {
   setLoading3d("map3d", session.iso && !(podium && !session.anim) && !(shown3d && session.drawn3d.race));
   // menu simple : jamais la carte 2D (rien tant que la 3D charge), sauf pour le podium, dessiné sur elle
   $("map").style.visibility = race.simple_menu && !podium ? "hidden" : "";
+  // lien secret : le dossard vers le site complet, seulement à côté du podium (pas sur l'écran partagé)
+  $("more-site").classList.toggle("hidden", !(race.simple_menu && podium && !session.anim && !session.watch));
+  $("more-text").textContent = `${session.info.parcours.length} parcours, la météo, le Grand Tour : tout est possible.`;
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
   paint($("profile"), replayActive(race) && race.profile_base ? race.profile_base : race.profile, w, ph);
 }

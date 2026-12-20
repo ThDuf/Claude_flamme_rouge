@@ -146,6 +146,13 @@
       <!-- un calque transparent par-dessus chaque dessin : coureurs qui roulent, pluie, vent, soleil -->
       <div class="layer" id="map-layer"><canvas id="map" width="1000" height="430"></canvas><canvas id="map-fx" class="overlay"></canvas>
         <div id="map3d" class="board3d hidden"></div></div>
+      <!-- lien secret, à l'arrivée : un dossard à côté du podium, qui mène au site complet (un bandeau si c'est étroit) -->
+      <a id="more-site" class="more-site hidden" href="/" target="_blank" rel="noopener">
+        <span class="bib-band" aria-hidden="true">FLAMME ROUGE</span>
+        <b>On remet ça ?</b>
+        <span id="more-text" class="bib-text"></span>
+        <span class="bib-go">Découvrir le site</span>
+      </a>
       <div class="layer" id="profile-layer"><canvas id="profile" width="1000" height="100"></canvas><canvas id="profile-fx" class="overlay"></canvas></div>
     </div>
     <div class="row gap wrap tools">
