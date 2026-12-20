@@ -60,7 +60,9 @@
         <div class="row gap player-only"><input id="share" readonly><button id="copy">Copier</button></div>
       </section>
       <section class="card">
-        <div class="row teams-head"><h3>Équipes</h3><select id="teams" aria-label="Nombre d'équipes"></select></div>
+        <div class="row teams-head"><h3>Équipes</h3><select id="teams" aria-label="Nombre d'équipes"></select>
+          <!-- menu simple (lien secret) : la seule extension au choix, en petit -->
+          <label id="simple-meteo" class="simple-meteo hidden"><input type="checkbox" id="simple-meteo-box"> météo</label></div>
         <div id="seats"></div>
         <h3>Joueurs connectés</h3>
         <div id="players" class="muted"></div>
@@ -146,6 +148,13 @@
       <!-- un calque transparent par-dessus chaque dessin : coureurs qui roulent, pluie, vent, soleil -->
       <div class="layer" id="map-layer"><canvas id="map" width="1000" height="430"></canvas><canvas id="map-fx" class="overlay"></canvas>
         <div id="map3d" class="board3d hidden"></div></div>
+      <!-- à l'arrivée : un dossard à droite du podium, qui mène à l'accueil du site ; placé par placeBib (app.js) -->
+      <a id="more-site" class="more-site hidden" href="/" target="_blank" rel="noopener">
+        <span class="bib-band" aria-hidden="true">FLAMME ROUGE</span>
+        <b>On remet ça ?</b>
+        <span id="more-text" class="bib-text"></span>
+        <span class="bib-go">Découvrir le site</span>
+      </a>
       <div class="layer" id="profile-layer"><canvas id="profile" width="1000" height="100"></canvas><canvas id="profile-fx" class="overlay"></canvas></div>
     </div>
     <div class="row gap wrap tools">

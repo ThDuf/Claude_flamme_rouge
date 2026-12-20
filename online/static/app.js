@@ -376,7 +376,7 @@ function renderLobby(state) {
             lobby.tour_stages.map((s) => s.label).join(", ") +
             (lobby.rest_after ? ` (repos après l'étape ${lobby.rest_after})` : "") + " · " :
             `${lobby.parcours_label} · `) +
-    `${lobby.teams} équipes` + (lobby.simple_menu ? "" : " · " +
+    `${lobby.teams} équipes` + (lobby.simple_menu ? (lobby.extensions.includes("meteo") ? " · météo" : "") : " · " +
     (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base")) +
     (lobby.breakaway_available && lobby.breakaway ? " · variante Échappée" : "") +
     " — l'hôte règle la partie.";
@@ -386,7 +386,9 @@ function renderLobby(state) {
     if (document.activeElement !== $("teams")) $("teams").value = String(lobby.teams);
     for (const box of $("extensions").querySelectorAll("input")) box.checked = lobby.extensions.includes(box.value);
     $("breakaway").checked = lobby.breakaway;
+    $("simple-meteo-box").checked = lobby.extensions.includes("meteo");
   }
+  $("simple-meteo").classList.toggle("hidden", !(host && lobby.simple_menu));
   $("breakaway-row").classList.toggle("hidden", !(host && lobby.breakaway_available));
   const [w, h, ph] = lobby.preview_size;
   paint($("preview"), lobby.preview.map, w, h);
@@ -468,6 +470,9 @@ function buildSettings() {
   const teams = $("teams");
   for (let n = 2; n <= 6; n++) teams.append(el("option", { value: n }, `${n} équipes`));
   teams.addEventListener("change", () => settings({ teams: Number(teams.value) }));
+  const meteo = session.info.extensions.find((e) => e.key === "meteo"); // menu simple : une petite case à part
+  $("simple-meteo").title = meteo ? meteo.description : "";
+  $("simple-meteo-box").addEventListener("change", (ev) => settings({ extensions: ev.target.checked ? ["meteo"] : [] }));
   for (const ext of session.info.extensions) {
     const box = el("input", { type: "checkbox", value: ext.key });
     box.addEventListener("change", () => {
@@ -966,6 +971,7 @@ function currentView() {
 
 function setupZoom() {
   const layer = $("map-layer");
+  new ResizeObserver(() => placeBib()).observe(layer); // le dossard suit la taille du podium
   layer.addEventListener("wheel", (event) => {
     if (!session.state || !session.state.race || show3d()) return;
     event.preventDefault();
@@ -1084,8 +1090,67 @@ function drawBoard() {
   setLoading3d("map3d", session.iso && !(podium && !session.anim) && !(shown3d && session.drawn3d.race));
   // menu simple : jamais la carte 2D (rien tant que la 3D charge), sauf pour le podium, dessiné sur elle
   $("map").style.visibility = race.simple_menu && !podium ? "hidden" : "";
+  // le dossard vers l'accueil du site, à côté du podium ; dans un Tour, seulement à la dernière étape
+  const bib = podium && !session.anim && !(race.tour && race.tour.stage < race.tour.stages);
+  $("more-site").classList.toggle("hidden", !bib);
+  if (bib) placeBib();
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
   paint($("profile"), replayActive(race) && race.profile_base ? race.profile_base : race.profile, w, ph);
+}
+
+// Le dossard de l'arrivée va dans la place libre à droite du podium : on évite les marches, les coureurs et les textes
+// (lus dans le dessin du podium), en essayant du plus grand au plus petit ; sur un téléphone, c'est au-dessus de la
+// 3e marche, en petit format (sans le texte).
+const BIB_TRIES = [["", 1], ["", 0.9], ["", 0.8], ["small", 1.15], ["small", 1], ["small", 0.9], ["small", 0.8], ["small", 0.7]];
+
+function podiumBoxes(shapes) { // [gauche, haut, droite, bas], dans les unités du dessin
+  const ctx = $("map").getContext("2d"), boxes = [];
+  ctx.save();
+  for (const s of shapes.slice(1)) { // le premier est le fond
+    if (s[0] === "rect" || s[0] === "oval") boxes.push(s.slice(1, 5));
+    else if (s[0] === "text") {
+      const [, x, y, text, , size, bold, anchor] = s;
+      ctx.font = `${bold ? "700" : "400"} ${Math.round(size * 1.33)}px "Segoe UI", sans-serif`;
+      const width = ctx.measureText(text).width, left = anchor === "e" ? x - width : x - width / 2;
+      boxes.push([left, y - size * 0.8, left + width, y + size * 0.8]);
+    }
+  }
+  ctx.restore();
+  return boxes;
+}
+
+function placeBib() {
+  const bib = $("more-site"), race = session.state && session.state.race;
+  if (bib.classList.contains("hidden") || !race || !race.podium) return;
+  $("more-text").textContent = `${session.info.parcours.length} parcours, la météo, le Grand Tour\u00a0: tout est possible.`;
+  const [w, h] = race.size, board = bib.parentElement.getBoundingClientRect(), map = $("map").getBoundingClientRect();
+  if (!map.width || !map.height) return;
+  const k = Math.min(map.width / w, map.height / h); // le dessin, centré dans sa place
+  const x0 = map.left - board.left + (map.width - w * k) / 2, y0 = map.top - board.top + (map.height - h * k) / 2;
+  const boxes = podiumBoxes(race.podium).map(([l, t, r, b]) => [x0 + l * k, y0 + t * k, x0 + r * k, y0 + b * k]);
+  const left = map.left - board.left, top = map.top - board.top, right = left + map.width, bottom = top + map.height;
+  const put = (x, y, scale) => { bib.style.left = `${x}px`; bib.style.top = `${y}px`; bib.style.setProperty("--bib", scale); };
+  for (const [kind, scale] of BIB_TRIES) {
+    bib.classList.toggle("small", kind === "small");
+    // la place prise une fois penché (3°)
+    const bw = (bib.offsetWidth + bib.offsetHeight * 0.053) * scale, bh = (bib.offsetHeight + bib.offsetWidth * 0.053) * scale;
+    const gap = kind ? 4 : 12, spots = [];
+    for (let x = left + map.width / 2; x + bw + gap <= right; x += 4) {
+      for (let y = top + gap; y + bh + gap <= bottom; y += 4) {
+        if (boxes.every(([l, t, r, b]) => x >= r + gap || x + bw + gap <= l || y >= b + gap || y + bh + gap <= t)) spots.push([x, y]);
+      }
+    }
+    if (spots.length) { // au milieu de la place trouvée, plutôt à droite en petit format
+      const xs = spots.map((s) => s[0]), ys = spots.map((s) => s[1]);
+      const side = kind ? 0.8 : 0.5, mx = Math.min(...xs) * (1 - side) + Math.max(...xs) * side, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const far = ([x, y]) => Math.hypot(x - mx, y - my);
+      const [x, y] = spots.reduce((a, b) => (far(b) < far(a) ? b : a));
+      put(x + bw / 2, y + bh / 2, scale);
+      return;
+    }
+  }
+  const scale = 0.7; // aucune place (écran minuscule) : contre le bord droit, sous le titre
+  put(right - 4 - (bib.offsetWidth * 1.06 * scale) / 2, top + map.height * 0.4, scale);
 }
 
 // ------------------------------------------------------------------ revoir la course (à l'arrivée)
