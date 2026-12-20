@@ -162,8 +162,12 @@ class Api:
         """Ce que le suivi retient d'une course : parcours, équipes, joueurs."""
         tour = room.tour is not None
         humans = sorted({p.name for p in room.players.values() if p.teams})
-        return {"parcours": (f"Grand Tour ({len(room.tour_stages)} étapes)" if tour else room.choice().label),
-                "equipes": room.teams, "joueurs": ", ".join(humans), "extensions": ", ".join(sorted(room.extensions))}
+        host = room.players.get(room.host)
+        return {"course": room.scene_id,  # numéro de la course dans ce salon (revanches, étapes d'un Tour)
+                "parcours": (f"Grand Tour ({len(room.tour_stages)} étapes)" if tour else room.choice().label),
+                "hote": host.name if host else "", "equipes": room.teams, "joueurs": ", ".join(humans),
+                "extensions": ", ".join(sorted(room.extensions)), "lien_secret": bool(room.hidden),
+                "menu_simple": room.simple_menu}
 
     def _note_finish(self, room: Room, client: Optional[dict]) -> None:
         """Note une fois l'arrivée de chaque course (une étape, pour un Grand Tour)."""

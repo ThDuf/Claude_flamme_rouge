@@ -117,7 +117,7 @@ l'empreinte. Le fichier du parcours, lui, reste lisible par qui consulte le dép
 ## Suivi des connexions
 
 Le serveur note qui joue (`online/suivi.py`) : chaque **création** de partie, chaque joueur qui **rejoint**,
-chaque **course lancée**, chaque **course finie** et chaque message du **chat** (onglet « Chat » du tableur), avec la date, le nom choisi, le code de la partie, le
+chaque **course lancée**, chaque **course finie** et chaque message du **chat**, avec la date, le nom choisi, le code de la partie, le
 parcours, les joueurs, le vainqueur, le type d'appareil (téléphone, tablette, ordinateur) et une empreinte
 anonyme du visiteur. L'adresse IP n'est jamais gardée : seulement son empreinte salée, qui permet de compter les
 visiteurs différents sans savoir qui ils sont.
@@ -132,23 +132,67 @@ Les événements vont à trois endroits :
 ### Brancher le tableur (une fois)
 
 1. Créer un tableur Google Sheets vide (par exemple « Suivi Flamme Rouge »).
-2. Dans le tableur : **Extensions** → **Apps Script**. Remplacer le code par celui-ci, puis enregistrer :
+2. Dans le tableur : **Extensions** → **Apps Script**. Remplacer le code par celui de `docs/suivi_apps_script.js`
+   (le voici), puis enregistrer. Il range les événements dans trois onglets, créés tout seuls : **Journal**
+   (tout, une ligne par événement), **Parties** (une ligne par course : départ, joueurs, extensions… puis
+   arrivée et vainqueur) et **Chat** (les messages) :
 
    ```javascript
-   const COLONNES = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "equipes", "extensions",
-                     "vainqueur", "lien_secret", "menu_simple", "appareil", "visiteur"];
-   const COLONNES_CHAT = ["date", "partie", "parcours", "nom", "message", "appareil", "visiteur"];
+   const JOURNAL = ["date", "evenement", "nom", "partie", "course", "parcours", "hote", "joueurs", "equipes",
+                    "extensions", "vainqueur", "lien_secret", "menu_simple", "message", "appareil", "visiteur"];
+   const PARTIES = ["lancée le", "partie", "course", "parcours", "hôte", "joueurs", "équipes", "extensions",
+                    "lien secret", "menu simple", "finie le", "vainqueur"];
+   const CHAT = ["date", "partie", "parcours", "nom", "message", "appareil", "visiteur"];
+
+   function onglet(tableur, nom, colonnes, premier) {
+     let feuille = premier ? tableur.getSheets()[0] : tableur.getSheetByName(nom);
+     if (!feuille) feuille = tableur.insertSheet(nom);
+     if (feuille.getLastRow() === 0) {
+       if (premier) feuille.setName(nom);
+       feuille.appendRow(colonnes);
+       feuille.setFrozenRows(1);
+     }
+     return feuille;
+   }
+
+   function valeurs(ligne, colonnes) {
+     return colonnes.map((c) => (c in ligne ? ligne[c] : ""));
+   }
 
    function doPost(e) {
      const ligne = JSON.parse(e.postData.contents);
-     const tableur = SpreadsheetApp.getActiveSpreadsheet();
-     // les messages du chat dans l'onglet « Chat », le reste dans le premier onglet
-     const chat = ligne.evenement === "chat";
-     const feuille = chat ? (tableur.getSheetByName("Chat") || tableur.insertSheet("Chat")) : tableur.getSheets()[0];
-     const colonnes = chat ? COLONNES_CHAT : COLONNES;
-     if (feuille.getLastRow() === 0) feuille.appendRow(colonnes);
-     feuille.appendRow(colonnes.map((c) => (c in ligne ? ligne[c] : "")));
+     const verrou = LockService.getScriptLock(); // deux événements en même temps : l'un après l'autre
+     verrou.waitLock(20000);
+     try {
+       const tableur = SpreadsheetApp.getActiveSpreadsheet();
+       onglet(tableur, "Journal", JOURNAL, true).appendRow(valeurs(ligne, JOURNAL));
+       if (ligne.evenement === "chat") onglet(tableur, "Chat", CHAT).appendRow(valeurs(ligne, CHAT));
+       if (ligne.evenement === "course lancée" || ligne.evenement === "course finie") partie(tableur, ligne);
+     } finally {
+       verrou.releaseLock();
+     }
      return ContentService.createTextOutput("ok");
+   }
+
+   // l'onglet Parties : une ligne au départ, complétée à l'arrivée (même partie, même numéro de course)
+   function partie(tableur, ligne) {
+     const feuille = onglet(tableur, "Parties", PARTIES);
+     const depart = valeurs(ligne, ["date", "partie", "course", "parcours", "hote", "joueurs", "equipes", "extensions",
+                                    "lien_secret", "menu_simple"]);
+     if (ligne.evenement === "course lancée") {
+       feuille.appendRow(depart.concat(["", ""]));
+       return;
+     }
+     const n = feuille.getLastRow();
+     const cles = n > 1 ? feuille.getRange(2, 2, n - 1, 2).getValues() : []; // colonnes partie et course
+     for (let i = cles.length - 1; i >= 0; i--) {
+       if (String(cles[i][0]) === String(ligne.partie) && String(cles[i][1]) === String(ligne.course)) {
+         feuille.getRange(i + 2, 11, 1, 2).setValues([valeurs(ligne, ["date", "vainqueur"])]);
+         return;
+       }
+     }
+     depart[0] = ""; // le départ n'a pas été noté (serveur redémarré entre-temps ?) : une ligne quand même
+     feuille.appendRow(depart.concat(valeurs(ligne, ["date", "vainqueur"])));
    }
    ```
 

@@ -101,6 +101,7 @@ def test_a_whole_remote_race_each_player_sees_only_his_hand():
     assert events[0]["nom"] == "Alice" and events[1]["nom"] == "Bob" and events[0]["partie"] == code
     assert events[2]["joueurs"] == "Alice, Bob" and events[2]["equipes"] == 3
     assert events[3]["vainqueur"]
+    assert events[2]["course"] == events[3]["course"] == 1 and events[2]["hote"] == "Alice"
     call(api, "/api/lobby", code=code, token=alice)  # retour au salon pour une revanche
     assert "lobby" in call(api, "/api/state", "GET", code=code, token=bob)
 
