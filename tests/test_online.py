@@ -576,3 +576,25 @@ def test_the_simple_menu_link_only_sets_the_number_of_teams(monkeypatch):
     assert call(api, "/api/state", "GET", code=code, token=token)["race"]["simple_menu"] is True  # course en 3D
     plain = call(api, "/api/create", name="Bob")  # une partie ordinaire n'a pas le menu simple
     assert call(api, "/api/state", "GET", code=plain["code"], token=plain["token"])["lobby"]["simple_menu"] is False
+
+
+def test_chat_reaches_everyone_without_resending_the_race():
+    api = Api()
+    code, alice, bob = lobby_of_two(api)
+    call(api, "/api/start", code=code, token=alice)
+    version = call(api, "/api/state", "GET", code=code, token=bob)["version"]
+    call(api, "/api/chat", code=code, token=alice, text="  Salut\n Bob ! ")
+    got = call(api, "/api/state", "GET", code=code, token=bob, since=version, chat=0)
+    assert got["same"] is True  # la course n'est pas renvoyée, seulement le message
+    assert got["chat"] == [{"id": 1, "name": "Alice", "team": 0, "text": "Salut Bob !"}]
+    assert "chat" not in call(api, "/api/state", "GET", code=code, token=bob, since=version, chat=1)
+    assert call(api, "/api/state", "GET", code=code, token=bob, chat=0)["chat"]  # page rechargée : tout revient
+    assert "chat" not in call(api, "/api/state", "GET", code=code, watch=1, chat=0)  # écran partagé : rien
+    with pytest.raises(OnlineError):
+        call(api, "/api/chat", code=code, token=bob, text="   ")
+    with pytest.raises(OnlineError):  # il faut être dans le salon
+        call(api, "/api/chat", code=code, token="inconnu", text="coucou")
+    for i in range(130):
+        call(api, "/api/chat", code=code, token=bob, text="x" * 500)
+    chat = call(api, "/api/state", "GET", code=code, token=alice, chat=0)["chat"]
+    assert len(chat) == 100 and chat[-1]["id"] == 131 and len(chat[-1]["text"]) == 200

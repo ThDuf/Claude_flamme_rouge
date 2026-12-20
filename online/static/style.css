@@ -171,6 +171,18 @@ html.opening body { overflow: hidden; }
 .race-right #action { order: 2; } /* le bouton de l'étape suivante sous le journal : en bas à droite de l'écran */
 .log { height: 220px; overflow-y: auto; font-size: 13px; padding: 10px 14px; }
 .log .heading { font-weight: 700; margin-top: 6px; }
+/* chat entre joueurs : les messages, puis la ligne où écrire */
+.chat { display: flex; flex-direction: column; gap: 8px; height: 220px; margin: 0; padding: 10px 12px; font-size: 13px; }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; line-height: 1.4; }
+.chat-list:empty::before { content: "Discute ici avec les autres joueurs."; color: var(--muted); }
+.chat-error { margin: 0; }
+.chat-error:empty { display: none; }
+.chat-form { flex: none; display: flex; gap: 6px; }
+.chat-form input { flex: 1; min-width: 0; padding: 7px 9px; }
+.chat-form button { flex: none; padding: 7px 11px; }
+#chat-tab { display: none; } /* seulement là où le chat n'a pas sa place à l'écran (portable, téléphone) */
+.chat-unread { display: inline-block; min-width: 18px; padding: 1px 5px; margin: 4px 0 0; border-radius: 9px; background: var(--brand);
+               color: #fff; font-size: 11px; font-weight: 700; text-align: center; writing-mode: horizontal-tb; }
 
 /* choix simultané : une main par coureur, puis « Valider » */
 .rider-hand { margin-bottom: 12px; }
@@ -389,11 +401,18 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .cards button.picked { transform: none; }
   body:not(.tv) #race .race-right { flex: 1 1 140px; min-height: 140px; }
   body:not(.tv) #race .log { flex: 1; height: auto; min-height: 0; }
+  body:not(.tv) #race .chat { flex: 1 1 0; height: auto; min-height: 0; }
   body:not(.tv) #race #action { padding: 12px 8px; white-space: normal; }
 }
 
+/* ordinateur portable : pas la place pour les deux, l'onglet « Chat » met le chat à la place du journal */
+@media (min-width: 1000px) and (max-width: 1499.98px) and (min-height: 500px) {
+  body:not(.tv) #chat-tab:not(.hidden) { display: block; }
+  body:not(.tv):not(.chat-open) #race .chat, body:not(.tv).chat-open #race .log { display: none; }
+}
+
 /* grand écran : à gauche, la main puis, en bas, la caméra, les boutons et les cartes du tour ; au milieu, le plateau
-   et le profil sur toute la hauteur ; à droite, le journal (étroit) et le bouton d'action */
+   et le profil sur toute la hauteur ; à droite, le journal (étroit), le chat dessous et le bouton d'action */
 @media (min-width: 1500px) {
   body:not(.tv) #race.screen {
     grid-template-columns: minmax(330px, 360px) minmax(0, 1fr) 260px;
@@ -406,7 +425,8 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .hand { grid-area: hand; margin: 0; max-height: 100%; padding: 16px; }
   body:not(.tv) #race .rider-hand .cards button { height: 96px; }
   body:not(.tv) #race .race-right { grid-area: right; align-self: stretch; min-height: 0; }
-  body:not(.tv) #race .log { min-height: 120px; padding: 10px 12px; }
+  body:not(.tv) #race .log { flex: 1 1 0; min-height: 120px; padding: 10px 12px; }
+  body:not(.tv) #race .chat { min-height: 120px; }
   body:not(.tv) #race > .tools { margin: 12px 0; }
   body:not(.tv) #race .camera { flex: 1 1 100%; }
   body:not(.tv) #race > .tools button { flex: 1 1 auto; padding: 8px; font-size: 14px; }
@@ -437,18 +457,34 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .tuto-phase p { margin: 6px 0 0; color: var(--text); font-size: 14px; }
 .tuto-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px;
             font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
-.tuto-prev, .tuto-next, .tuto-count { display: none; }
+#tuto-next, #tuto-close { margin-left: auto; }
+/* côtes et descentes : les couleurs des cases du plateau */
+.tuto { --climb: #c8741e; --descent: #2f80c0; }
+.tuto-up { color: #f59e0b; }
+.tuto-down { color: #38bdf8; }
+.tuto-hills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tuto-hills .tuto-fig svg { max-width: 290px; margin: 0 auto; }
+.tuto-chip { flex: none; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 13px; }
+.tuto-chip.up { background: var(--climb); }
+.tuto-chip.down { background: var(--descent); }
 
 /* ordinateur portable : le tuto tient dans la fenêtre */
 @media (min-width: 1000px) and (max-height: 760px) {
   .tuto-backdrop { padding: 8px 12px; }
   .tuto { padding: 12px 16px; }
   .tuto h2 { margin-bottom: 4px; }
-  .tuto h3 { margin: 10px 0 4px; }
+  .tuto h3 { margin: 8px 0 4px; }
   .tuto p { margin: 4px 0; }
+  .tuto-deck { padding: 8px 12px; }
+  .tuto-deck .mini { height: 42px; }
+  .tuto-pic { width: 155px; }
+  .tuto-phase { padding: 8px 12px; }
+  .tuto-phase .tuto-fig svg { max-width: 205px; margin: 0 auto; }
+  .tuto-hills .tuto-fig svg { max-width: 235px; }
+  .tuto-buttons button.big { padding-top: 9px; padding-bottom: 9px; }
 }
 
-/* téléphone (tenu droit ou couché) : le tuto a deux pages, les decks puis les déplacements */
+/* téléphone (tenu droit ou couché) : le tuto a trois pages (la même condition que TUTO_PHONE, app.js) */
 @media (max-width: 700px), (max-height: 500px) {
   .tuto-backdrop { padding: 10px 8px; }
   .tuto { padding: 12px; }
@@ -464,26 +500,23 @@ a.room-chip { color: var(--text); text-decoration: none; }
   .tuto-phases { gap: 8px; }
   .tuto-phase { padding: 10px; }
   .tuto-fig svg { max-width: 300px; margin: 0 auto; }
-  .tuto-backdrop[data-page="1"] .tuto-page[data-page="2"], .tuto-backdrop[data-page="2"] .tuto-page[data-page="1"],
-  .tuto-backdrop[data-page="1"] :is(#tuto-close, .tuto-hint) { display: none; }
-  .tuto-backdrop[data-page="1"] .tuto-next, .tuto-backdrop[data-page="2"] .tuto-prev { display: inline-block; }
-  .tuto-count { display: inline; }
   .tuto-buttons { flex-wrap: wrap; }
   .tuto-hint { flex: 1 1 100%; }
-  /* page 2 : jamais de défilement, les schémas prennent la hauteur qui reste */
-  .tuto-backdrop[data-page="2"] .tuto { display: flex; flex-direction: column; min-height: 300px;
+  /* pages 2 et 3 : jamais de défilement, les schémas prennent la hauteur qui reste */
+  .tuto-backdrop:not([data-page="1"]) .tuto { display: flex; flex-direction: column; min-height: 300px;
                                         height: calc(100vh - 20px); height: calc(100dvh - 20px); }
-  .tuto-backdrop[data-page="2"] .tuto > * { flex: none; }
-  .tuto-backdrop[data-page="2"] .tuto-page[data-page="2"] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .tuto-page[data-page="2"] .tuto-phases { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
-  .tuto-page[data-page="2"] .tuto-phase { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
-  .tuto-page[data-page="2"] .tuto-fig { flex: 0 1 114px; min-height: 0; }
-  .tuto-page[data-page="2"] .tuto-fig svg { height: 100%; max-width: none; }
+  .tuto-backdrop:not([data-page="1"]) .tuto > * { flex: none; }
+  .tuto-backdrop:not([data-page="1"]) .tuto-page:not([data-page="1"]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tuto-page:not([data-page="1"]) .tuto-phases { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+  .tuto-page[data-page="2"] .tuto-phase:last-child .tuto-fig { flex-shrink: 0; flex-basis: 84px; } /* le texte le plus long */
+  .tuto-page:not([data-page="1"]) .tuto-phase { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  .tuto-page:not([data-page="1"]) .tuto-fig { flex: 0 1 114px; min-height: 0; }
+  .tuto-page:not([data-page="1"]) .tuto-fig svg { height: 100%; max-width: none; }
   .tuto-buttons button.big { padding: 12px 14px; font-size: 16px; }
 }
 
 /* téléphone tenu droit (même condition que PHONE, app.js) : l'écran de course tient dans la fenêtre, sans défiler ;
-   le plateau en haut, les cartes et le bouton en bas, puis la barre Deck / Règles / Journal / Réglages.
+   le plateau en haut, les cartes et le bouton en bas, puis la barre Deck / Règles / Journal / Chat / Réglages.
    Écran partagé (body.tv) : inchangé. */
 @media (max-width: 700px) and (orientation: portrait) {
   .top { height: 42px; padding: 0 12px; align-items: center; gap: 10px; white-space: nowrap; }
@@ -540,6 +573,12 @@ a.room-chip { color: var(--text); text-decoration: none; }
   body:not(.tv) #race .log { display: none; }
   body:not(.tv).log-open #race .log { display: block; position: fixed; left: 0; right: 0; bottom: 47px; height: 50vh;
                                       z-index: 20; border-radius: 10px 10px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
+  body:not(.tv) #race #chat-tab:not(.hidden) { display: block; }
+  .chat-unread { margin: 0 0 0 4px; }
+  body:not(.tv) #race .chat { display: none; }
+  body:not(.tv).chat-open #race .chat { display: flex; position: fixed; left: 0; right: 0; bottom: 47px; height: 50vh; height: 50dvh;
+                                        z-index: 20; border-radius: 10px 10px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
+  .chat-form input { font-size: 16px; } /* plus petit, l'iPhone zoomerait la page */
   body:not(.tv) #race .view-tools { display: none; }
   body:not(.tv).view-open #race .view-tools { display: flex; flex-wrap: wrap; gap: 8px; position: fixed; left: 0; right: 0;
                                               bottom: 47px; z-index: 20; padding: 14px; background: var(--card);
@@ -562,11 +601,37 @@ a.room-chip { color: var(--text); text-decoration: none; }
   .tuto-page[data-page="2"] .tuto-phase h4 { grid-area: 1 / 2; align-self: end; justify-content: flex-start; margin: 0; }
   .tuto-page[data-page="2"] .tuto-phase p { grid-area: 2 / 2; margin: 0; }
 }
+/* tuto, page 3 : quatre schémas, en ligne sur un téléphone tenu droit, côte à côte s'il est couché */
+@media (max-width: 700px) and (orientation: portrait) {
+  .tuto-page[data-page="3"] .tuto-hills { grid-template-columns: minmax(0, 1fr); }
+  .tuto-page[data-page="3"] .tuto-phase { display: grid; grid-template: auto auto / minmax(0, 46%) minmax(0, 1fr);
+                                          gap: 4px 10px; align-content: center; padding: 8px; text-align: left; }
+  .tuto-page[data-page="3"] .tuto-fig { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  .tuto-page[data-page="3"] .tuto-fig svg { height: auto; }
+  .tuto-page[data-page="3"] .tuto-phase h4 { grid-area: 1 / 2; align-self: end; justify-content: flex-start; margin: 0;
+                                             flex-wrap: wrap; gap: 2px 6px; font-size: 15px; }
+  .tuto-page[data-page="3"] .tuto-phase p { grid-area: 2 / 2; margin: 0; font-size: 13px; line-height: 1.25; }
+}
+@media (max-height: 500px) {
+  .tuto-page[data-page="3"] .tuto-hills { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tuto-page[data-page="3"] > p { display: none; }
+  .tuto-page[data-page="3"] .tuto-phase { padding: 6px; }
+  .tuto-page[data-page="3"] .tuto-phase h4 { flex-direction: column; gap: 2px; font-size: 14px; }
+}
+/* tuto, petit téléphone tenu droit : la page 3 ne garde que ses schémas, la page 2 donne plus de place à la Fatigue */
+@media (max-width: 700px) and (max-height: 720px) and (orientation: portrait) {
+  .tuto-page[data-page="2"] .tuto-phases { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); }
+  .tuto-backdrop[data-page="3"] :is(#tuto-title, .tuto-hint), .tuto-page[data-page="3"] > p { display: none; }
+  .tuto-page[data-page="3"] h3 { margin-top: 0; }
+  .tuto-page[data-page="3"] .tuto-phase { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); padding: 6px 8px; }
+  .tuto-page[data-page="3"] .tuto-phase h4 { font-size: 14px; }
+  .tuto-page[data-page="3"] .tuto-chip { padding: 1px 6px; font-size: 11px; }
+}
 /* tuto, page 2, écran très bas (petit téléphone, ou couché) : le titre et le rappel laissent leur place aux schémas */
 @media (max-height: 500px) {
-  .tuto-backdrop[data-page="2"] :is(#tuto-title, .tuto-hint) { display: none; }
-  .tuto-page[data-page="2"] h3 { margin-top: 0; }
-  .tuto-page[data-page="2"] .tuto-phase p { font-size: 13px; line-height: 1.25; }
+  .tuto-backdrop:not([data-page="1"]) :is(#tuto-title, .tuto-hint) { display: none; }
+  .tuto-page:not([data-page="1"]) h3 { margin-top: 0; }
+  .tuto-page:not([data-page="1"]) .tuto-phase p { font-size: 13px; line-height: 1.25; }
 }
 @media (max-width: 340px) {
   .tuto-buttons button.big { padding: 10px; font-size: 14px; }

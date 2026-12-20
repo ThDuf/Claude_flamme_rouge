@@ -111,15 +111,18 @@ class Api:
                 iso = parse_iso(query.get("iso"))
                 scene = query.get("scene")  # la scène 3D que le navigateur a déjà ("-" : aucune ; absent : pas de 3D)
                 scene = str(scene)[:200] if scene is not None else None
+                # le chat part à part, même si la course n'a pas changé ; l'écran partagé ne le demande pas
+                fresh = room.chat_since(int(query.get("chat") or 0)) if "chat" in query and player.token else []
+                chat = {"chat": fresh} if fresh else {}
                 if since == room.version:
-                    return {"same": True, "version": room.version}
+                    return {"same": True, "version": room.version, **chat}
                 state = room.state(player, camera, view, iso, scene, parse_phone(query.get("phone")))
                 where = "race" if "race" in state else "lobby" if "lobby" in state else None
                 road = state[where].pop("scene", None) if where else None
                 state = compact(state)
                 if road is not None:  # au millième : compact() arrondit au dixième, trop grossier pour les virages
                     state[where]["scene"] = road
-                return state
+                return {**state, **chat}
             if method != "POST":
                 raise OnlineError("Action inconnue.")
             if path == "/api/seat":
@@ -144,6 +147,8 @@ class Api:
                 room.advance(player, str(body.get("phase") or ""))
             elif path == "/api/tour_next":
                 room.tour_next(player, int(body.get("stage") or 0), str(body.get("screen") or ""))
+            elif path == "/api/chat":
+                room.say(player, body.get("text"))
             elif path == "/api/lobby":
                 room.back_to_lobby(player)
             else:

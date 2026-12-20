@@ -198,6 +198,15 @@
       <section class="race-right">
         <button class="primary big" id="action" disabled></button>
         <div class="log card" id="log"></div>
+        <!-- chat entre les joueurs du salon, sous le journal ; caché tant qu'on est seul -->
+        <div class="chat card player-only hidden" id="chat">
+          <div class="chat-list" id="chat-list" role="log" aria-live="polite" aria-label="Messages du chat"></div>
+          <p class="error chat-error" id="chat-error"></p>
+          <form class="chat-form" id="chat-form">
+            <input id="chat-text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Écrire un message…" aria-label="Message">
+            <button class="primary" aria-label="Envoyer" title="Envoyer">➤</button>
+          </form>
+        </div>
       </section>
     </div>
     <p class="error" id="race-error"></p>
@@ -210,6 +219,7 @@
       <button id="tuto-open" class="deck-tab player-only" aria-controls="tuto"
               title="Revoir les règles de la course">? Règles</button>
       <button id="log-tab" class="deck-tab phone-only" aria-controls="log" aria-expanded="false">☰ Journal</button>
+      <button id="chat-tab" class="deck-tab player-only hidden" aria-controls="chat" aria-expanded="false">💬 Chat<span id="chat-unread" class="chat-unread hidden"></span></button>
       <button id="view-tab" class="deck-tab phone-only" aria-controls="view-tools" aria-expanded="false">⚙ Réglages</button>
     </div>
     <aside id="deck-panel" class="deck-panel hidden" aria-label="Deck de départ">
@@ -228,7 +238,8 @@
     <div class="tuto card">
       <h2 id="tuto-title">Avant le départ : les règles</h2>
 
-      <!-- sur un téléphone, le tuto a deux pages : les decks, puis les déplacements -->
+      <!-- trois parties : les decks, les déplacements, les côtes et descentes. Sur un téléphone, une page chacune ;
+           ailleurs les deux premières tiennent ensemble (showTutoPage, app.js) -->
       <div class="tuto-page" data-page="1">
       <h3>Ton équipe</h3>
       <p>Ton équipe a <b>deux coureurs</b>. Chacun a <b>son propre deck</b> de 15 cartes : la valeur d'une carte,
@@ -251,8 +262,8 @@
           <img class="tuto-pic" src="img/tuto-sprinteur.jpg" alt="Le sprinteur juste avant la ligne d'arrivée">
         </div>
       </div>
-      <p class="muted small">Chaque tour, on pioche <b>4 cartes</b> par coureur et on en garde <b>une</b> : elle est jouée,
-        puis retirée du jeu. Les 3 autres vont au <b>recyclage</b> et reviendront quand la pioche sera vide.
+      <p>Chaque tour, on pioche <b>4 cartes</b> par coureur et on en garde <b>une</b> : elle est jouée,
+        puis retirée du jeu. Les 3 autres restent <b>dans le deck</b> et reviendront quand la pioche sera vide.
         Le premier coureur à franchir la ligne d'arrivée gagne.</p>
       </div>
 
@@ -272,17 +283,46 @@
         <section class="tuto-phase">
           <h4><span class="tuto-num">3</span>Fatigue</h4>
           <div class="tuto-fig" data-fig="fatigue"></div>
-          <p>Personne devant ? Une carte Fatigue ajoutée au deck.</p>
+          <p>Pour chaque groupe isolé, le premier coureur prend le vent et se fatigue plus&nbsp;! Il ajoute à son deck
+            une carte <b>«&nbsp;Fatigue&nbsp;»</b> de valeur 2.</p>
         </section>
       </div>
 
       </div>
 
+      <div class="tuto-page" data-page="3">
+      <h3>Règles avancées : côtes et descentes</h3>
+      <p>Sur le parcours, les cases <b class="tuto-up">orange</b> sont des côtes, les cases
+        <b class="tuto-down">bleues</b> des descentes.</p>
+      <div class="tuto-phases tuto-hills">
+        <section class="tuto-phase">
+          <h4><span class="tuto-chip up">Côte</span>5 cases maximum</h4>
+          <div class="tuto-fig" data-fig="climb"></div>
+          <p>Si ton trajet touche une côte, tu avances de 5 cases au plus (ou jusqu'à son pied, s'il est plus loin).</p>
+        </section>
+        <section class="tuto-phase">
+          <h4><span class="tuto-chip up">Côte</span>Pas d'aspiration</h4>
+          <div class="tuto-fig" data-fig="climbdraft"></div>
+          <p>Dans une côte, personne ne recolle : la case vide reste vide.</p>
+        </section>
+        <section class="tuto-phase">
+          <h4><span class="tuto-chip down">Descente</span>5 cases minimum</h4>
+          <div class="tuto-fig" data-fig="descent"></div>
+          <p>Si tu pars d'une descente, tu avances d'au moins 5 cases. Idéal pour écouler une carte Fatigue !</p>
+        </section>
+        <section class="tuto-phase">
+          <h4><span class="tuto-chip down">Descente</span>Aspiration</h4>
+          <div class="tuto-fig" data-fig="descentdraft"></div>
+          <p>L'aspiration s'applique comme sur le plat : une seule case vide devant, et on recolle.</p>
+        </section>
+      </div>
+      </div>
+
       <div class="row space tuto-buttons">
         <span class="muted small tuto-hint">Tu peux revoir ces règles avec « ? Règles ».</span>
-        <button class="big tuto-prev" id="tuto-prev">◀ Les decks</button>
+        <button class="big tuto-prev" id="tuto-prev"></button>
         <span class="muted small tuto-count" id="tuto-count"></span>
-        <button class="primary big tuto-next" id="tuto-next">Les déplacements ▶</button>
+        <button class="primary big tuto-next" id="tuto-next"></button>
         <button class="primary big" id="tuto-close">C'est parti !</button>
       </div>
     </div>

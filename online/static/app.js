@@ -22,6 +22,7 @@ const session = { code: null, token: null, version: 0, camera: "", showPodium: t
                   replay: { t: 0, playing: false, last: 0 }, // revoir la course : position dans l'historique
                   previewing: false, // un zoom est affiché en attendant le dessin net du serveur
                   picks: {}, picksKey: "", // cartes choisies (pas encore validées) pour chacun de mes coureurs
+                  chatLast: 0, chatReady: false, chatUnread: 0, // chat : dernier message reçu, historique reçu, non lus
                   uncovered: "", // même écran : la main que l'équipe a dévoilée (« voir mes cartes »)
                   watch: false }; // écran partagé : la course sans aucune information d'un joueur
 
@@ -102,6 +103,7 @@ async function enter(code, token) {
   session.token = token;
   session.version = session.seenVersion = 0;
   session.view = null;
+  resetChat();
   store("fr-session-" + code, token);
   history.replaceState(null, "", "?code=" + code);
   $("room-chip").innerHTML = "";
@@ -167,7 +169,8 @@ async function poll() {
   const seq = ++pollSeq;
   try {
     const params = { code: session.code, since: session.version, camera: session.camera };
-    if (session.watch) params.watch = 1; else params.token = session.token;
+    if (session.watch) params.watch = 1;
+    else { params.token = session.token; params.chat = session.chatLast; } // les messages après le dernier reçu
     if (phoneLayout()) { // la carte au format du téléphone ; un dessin d'une autre taille est redemandé
       params.phone = phoneHeight();
       if (phoneSizeChanged()) params.since = session.version = 0;
@@ -185,6 +188,7 @@ async function poll() {
       session.state = state;
       render(state, previousVersion, hadRace);
     }
+    if (!session.watch) receiveChat(state.chat || []); // après render : on sait si le chat est affiché
   } catch (e) {
     if (seq !== pollSeq) return;
     if (e.status === 400 && session.watch) { // écran partagé : la partie n'existe plus
@@ -249,12 +253,37 @@ function openTuto() {
   showTutoPage(1);
 }
 
-// sur un téléphone, une page à la fois (style.css) ; ailleurs tout est affiché. Toujours depuis le haut.
+// les écrans du tuto : sur un téléphone, une partie à la fois ; ailleurs, les decks et les déplacements ensemble,
+// puis les côtes et descentes. « C'est parti ! » n'apparaît que sur le dernier écran.
+const TUTO_PHONE = matchMedia("(max-width: 700px), (max-height: 500px)"); // la même condition que dans style.css
+const TUTO_NAMES = { 1: "Les decks", 2: "Les déplacements", 3: "Côtes et descentes" };
+
+// affiche l'écran qui contient la partie `page`, toujours depuis le haut
 function showTutoPage(page) {
-  $("tuto").dataset.page = String(page);
-  $("tuto-count").textContent = `${page} / 2`;
-  $("tuto").scrollTop = 0;
-  const button = $("tuto-next").offsetParent ? $("tuto-next") : $("tuto-close");
+  const tuto = $("tuto"), screens = TUTO_PHONE.matches ? [[1], [2], [3]] : [[1, 2], [3]];
+  const at = screens.findIndex((parts) => parts.includes(page));
+  tuto.dataset.page = String(page);
+  for (const part of tuto.querySelectorAll(".tuto-page")) {
+    part.classList.toggle("hidden", !screens[at].includes(Number(part.dataset.page)));
+  }
+  const prev = screens[at - 1], next = screens[at + 1];
+  $("tuto-prev").classList.toggle("hidden", !prev);
+  $("tuto-next").classList.toggle("hidden", !next);
+  $("tuto-close").classList.toggle("hidden", !!next);
+  tuto.querySelector(".tuto-hint").classList.toggle("hidden", !!next);
+  if (prev) {
+    const name = prev.length > 1 ? "Les bases" : TUTO_NAMES[prev[0]];
+    $("tuto-prev").textContent = TUTO_PHONE.matches ? "◀" : "◀ " + name; // la place manque sur un téléphone
+    $("tuto-prev").setAttribute("aria-label", "Page précédente : " + name);
+    $("tuto-prev").onclick = () => showTutoPage(prev[0]);
+  }
+  if (next) {
+    $("tuto-next").textContent = TUTO_NAMES[next[0]] + " ▶";
+    $("tuto-next").onclick = () => showTutoPage(next[0]);
+  }
+  $("tuto-count").textContent = `${at + 1} / ${screens.length}`;
+  tuto.scrollTop = 0;
+  const button = next ? $("tuto-next") : $("tuto-close");
   button.focus({ preventScroll: true }); // sans cela, la page défilerait jusqu'au bouton, tout en bas
 }
 
@@ -287,6 +316,50 @@ function figSvg(fig) {
     fill="var(--text)"/></marker></defs>${body}</svg>`;
 }
 
+// schémas des côtes et descentes : la route de profil, `road` = le terrain de chaque case (. plat, A côte, D descente),
+// `me` = ma case, `to` = où j'arrive, `other` = un autre coureur, `card` = la carte jouée, `note` = à côté de la carte
+const HILL_FIGS = {
+  climb: { road: "..AAAAA", me: 0, to: 5, card: "7", note: "→ 5 cases" },
+  climbdraft: { road: ".AAAAAA", me: 2, other: 4, note: "✕ on ne recolle pas" },
+  descent: { road: "DDDD...", me: 0, to: 5, card: "2", fatigue: true, note: "→ 5 cases" },
+  descentdraft: { road: "DDDDDDD", me: 2, to: 3, other: 4, note: "✓ on recolle" },
+};
+
+function hillSvg(name) {
+  const fig = HILL_FIGS[name], W = 30, STEP = 5, HALF = 12;
+  const fill = { ".": "var(--bg)", A: "var(--climb)", D: "var(--descent)" };
+  const x = (k) => 6 + k * W; // le bord k, entre les cases k − 1 et k
+  const heights = [0]; // l'altitude de chaque bord
+  for (const kind of fig.road) heights.push(heights[heights.length - 1] + (kind === "A" ? STEP : kind === "D" ? -STEP : 0));
+  const top = Math.max(...heights);
+  const y = (k) => 36 + top - heights[k];
+  const mid = (i) => [x(i) + W / 2, (y(i) + y(i + 1)) / 2];
+  let body = "";
+  [...fig.road].forEach((kind, i) => {
+    body += `<path d="M${x(i) + 1} ${y(i) - HALF} L${x(i + 1) - 1} ${y(i + 1) - HALF} V${y(i + 1) + HALF} L${x(i) + 1} ${y(i) + HALF} Z"
+      fill="${fill[kind]}" stroke="var(--border)" stroke-linejoin="round"/>`;
+  });
+  const token = (i, color) => `<circle cx="${mid(i)[0]}" cy="${mid(i)[1]}" r="9" fill="${color}" stroke="var(--bg)" stroke-width="2"/>`;
+  body += token(fig.me, "currentColor");
+  if (fig.other != null) body += token(fig.other, "var(--muted)");
+  if (fig.to != null) {
+    const [ax, ay] = mid(fig.me), [bx, by] = mid(fig.to);
+    body += `<circle cx="${bx}" cy="${by}" r="9" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>
+      <path d="M${ax} ${ay - 13} Q${(ax + bx) / 2} ${Math.min(ay, by) - 16 - 6 * (fig.to - fig.me)} ${bx} ${by - 15}" fill="none" stroke="var(--text)"
+        stroke-width="2" stroke-dasharray="4 3" marker-end="url(#tuto-head-${name})"/>`;
+  }
+  const base = 36 + top - Math.min(...heights) + HALF + 5; // sous la route : la carte et ce qu'elle donne
+  if (fig.card) {
+    body += `<rect x="11" y="${base}" width="20" height="27" rx="3" fill="${fig.fatigue ? "#94a3b8" : "#f8fafc"}"/>
+      <text x="21" y="${base + 20}" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">${fig.card}</text>`;
+  }
+  body += `<text x="${fig.card ? 38 : 111}" y="${base + 19}" text-anchor="${fig.card ? "start" : "middle"}" font-size="14"
+    font-weight="700" fill="var(--text)">${fig.note}</text>`;
+  return `<svg viewBox="0 0 222 ${base + 30}" aria-hidden="true"><defs><marker id="tuto-head-${name}" viewBox="0 0 10 10"
+    refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"
+    fill="var(--text)"/></marker></defs>${body}</svg>`;
+}
+
 function setupTuto() {
   const tuto = $("tuto");
   for (const box of tuto.querySelectorAll("[data-values]")) {
@@ -294,11 +367,14 @@ function setupTuto() {
       box.append(el("div", { class: "mini-wrap" }, el("div", { class: "mini" }, v), el("span", { class: "mini-count" }, "×3")));
     }
   }
-  for (const fig of tuto.querySelectorAll("[data-fig]")) fig.innerHTML = figSvg(fig.dataset.fig);
+  for (const fig of tuto.querySelectorAll("[data-fig]")) {
+    fig.innerHTML = HILL_FIGS[fig.dataset.fig] ? hillSvg(fig.dataset.fig) : figSvg(fig.dataset.fig);
+  }
   $("tuto-close").addEventListener("click", closeTuto);
   $("tuto-open").addEventListener("click", openTuto);
-  $("tuto-next").addEventListener("click", () => showTutoPage(2));
-  $("tuto-prev").addEventListener("click", () => showTutoPage(1));
+  TUTO_PHONE.addEventListener("change", () => { // téléphone tourné, fenêtre redimensionnée
+    if (!tuto.classList.contains("hidden")) showTutoPage(Number(tuto.dataset.page));
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !tuto.classList.contains("hidden")) closeTuto();
   });
@@ -1449,6 +1525,7 @@ function renderRace(state, previousVersion, hadRace) {
   // téléphone : pas de bouton grisé sous les cartes ; celui qu'on vient de toucher reste en place jusqu'à la réponse
   action.classList.toggle("idle", action.disabled);
   renderTourInfo(race);
+  showChat(!session.watch && state.players.length > 1); // seul dans le salon : personne à qui parler
 
   // journal
   log.innerHTML = "";
@@ -1520,6 +1597,66 @@ function renderDecks(race) {
   }
 }
 
+// ------------------------------------------------------------------ chat
+
+// Les messages arrivent à côté de l'état de la course (rooms.say) : en recevoir un ne redessine rien d'autre.
+const chatVisible = () => $("chat").getClientRects().length > 0;
+const chatAtBottom = (list) => list.scrollTop + list.clientHeight >= list.scrollHeight - 30;
+
+function resetChat() {
+  session.chatLast = 0;
+  session.chatReady = false;
+  $("chat-list").innerHTML = "";
+  setChatUnread(0);
+}
+
+function setChatUnread(count) {
+  session.chatUnread = count;
+  $("chat-unread").textContent = count > 9 ? "9+" : String(count);
+  $("chat-unread").classList.toggle("hidden", !count);
+}
+
+function showChat(on) {
+  if ($("chat").classList.contains("hidden") !== on) return; // déjà comme il faut
+  $("chat").classList.toggle("hidden", !on);
+  $("chat-tab").classList.toggle("hidden", !on);
+  if (!on && session.sheet === "chat") setSheet(null);
+  if (on) $("chat-list").scrollTop = $("chat-list").scrollHeight;
+}
+
+function receiveChat(messages) {
+  const list = $("chat-list");
+  const atBottom = chatAtBottom(list);
+  const me = session.state && session.state.me.name;
+  let others = 0, mine = false;
+  for (const m of messages) {
+    if (m.id <= session.chatLast) continue;
+    session.chatLast = m.id;
+    const name = el("b", {}, m.name + " : ");
+    if (m.team != null) name.style.color = TEAM_TEXT[m.team];
+    list.append(el("div", {}, name, m.text));
+    if (m.name === me) mine = true; else others++;
+  }
+  while (list.children.length > 100) list.firstChild.remove();
+  // on ne ramène pas en bas quelqu'un qui relit les anciens messages, sauf s'il vient d'écrire
+  if (messages.length && (atBottom || mine)) list.scrollTop = list.scrollHeight;
+  if (chatVisible()) { if (session.chatUnread) setChatUnread(0); }
+  else if (session.chatReady && others) setChatUnread(session.chatUnread + others); // l'historique ne compte pas
+  session.chatReady = true;
+}
+
+async function sendChat(ev) {
+  ev.preventDefault();
+  const input = $("chat-text"), text = input.value.trim();
+  if (!text) return;
+  showError("chat-error", null);
+  input.value = "";
+  try { await api("/api/chat", { text }); poll(); } catch (e) {
+    if (!input.value) input.value = text; // pas parti : on ne perd pas le message
+    showError("chat-error", e);
+  }
+}
+
 function openSharedScreen() {
   const url = location.origin + location.pathname + "?code=" + session.code + "&watch=1";
   window.open(url, "flamme-rouge-ecran-" + session.code);
@@ -1536,9 +1673,11 @@ function startWatching(code) {
   poll();
 }
 
-// téléphone : le journal et les réglages de la vue, repliés derrière la barre du bas ; un seul panneau à la fois
+// téléphone : le journal, le chat et les réglages de la vue, repliés derrière la barre du bas ; un seul panneau à la
+// fois. Sur un ordinateur portable, l'onglet « Chat » met le chat à la place du journal.
+const SHEETS = [["log-tab", "log"], ["chat-tab", "chat"], ["view-tab", "view"]];
 function setSheet(name) {
-  for (const [id, sheet] of [["log-tab", "log"], ["view-tab", "view"]]) {
+  for (const [id, sheet] of SHEETS) {
     const open = sheet === name;
     document.body.classList.toggle(sheet + "-open", open);
     $(id).classList.toggle("on", open);
@@ -1546,14 +1685,19 @@ function setSheet(name) {
   }
   session.sheet = name;
   if (name === "log") $("log").scrollTop = $("log").scrollHeight;
-  if (name && session.deckOpen) setDeckOpen(false);
+  if (name === "chat") {
+    $("chat-list").scrollTop = $("chat-list").scrollHeight;
+    setChatUnread(0);
+    if (!PHONE.matches) $("chat-text").focus(); // sur un téléphone, le clavier cacherait les messages
+  }
+  if (name && session.deckOpen && PHONE.matches) setDeckOpen(false);
 }
 
 function setupPhone() {
-  for (const [id, sheet] of [["log-tab", "log"], ["view-tab", "view"]]) {
+  for (const [id, sheet] of SHEETS) {
     $(id).addEventListener("click", () => setSheet(session.sheet === sheet ? null : sheet));
   }
-  $("map-layer").addEventListener("pointerdown", () => setSheet(null)); // toucher le plateau referme le panneau
+  $("map-layer").addEventListener("pointerdown", () => { if (PHONE.matches) setSheet(null); }); // toucher le plateau referme le panneau
   let timer = null; // la place de la carte a changé (cartes affichées ou non…) : on demande le dessin à sa taille
   new ResizeObserver(() => {
     clearTimeout(timer);
@@ -1571,7 +1715,7 @@ function setupPhone() {
 }
 
 function setDeckOpen(open) {
-  if (open && session.sheet) setSheet(null);
+  if (open && session.sheet && PHONE.matches) setSheet(null);
   session.deckOpen = open;
   if (session.state && session.state.race) renderRace(session.state); // filtre la main cachée compris
   $("deck-tab").classList.toggle("on", open);
@@ -1680,6 +1824,7 @@ async function start() {
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1" && !PHONE.matches); // sur un téléphone il couvrirait le plateau
   setupPhone();
+  $("chat-form").addEventListener("submit", sendChat);
   setupTuto();
   setupCamera();
   try {

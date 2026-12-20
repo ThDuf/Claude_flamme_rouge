@@ -203,6 +203,9 @@ n'est écrit sur le serveur : on télécharge le fichier.
 - `online/rooms.py` : salons, places, déroulement (sans réseau, testé dans `tests/test_online.py`).
 - `online/server.py` : serveur HTTP ; le navigateur demande l'état environ deux fois par seconde
   (`/api/state?since=<version>` ne renvoie rien si rien n'a changé).
+- Chat de la course : `POST /api/chat` ajoute un message au salon (100 gardés, 200 caractères au plus) ; il part avec
+  `/api/state?chat=<dernier reçu>`, sans changer `version`, donc sans redessiner la course. Sous le journal sur un grand
+  écran, derrière l'onglet « Chat » (avec le nombre de non lus) sur un portable ou un téléphone ; caché si on est seul.
 - `online/static/` : les pages du jeu et de l'éditeur ; `draw.js` dessine les formes de `boardview.py` sur des
   `<canvas>`.
 - Animations : le serveur envoie la route sans les coureurs, la géométrie de la route en pixels (bords droit et
