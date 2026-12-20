@@ -53,6 +53,7 @@ MAX_ROOMS, MAX_PLAYERS, NAME_MAX = 30, 12, 20
 ROOM_IDLE_SECONDS = 6 * 3600  # un salon sans activité depuis 6 h est oublié
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # sans I ni O (confondus avec 1 et 0)
 LOG_LINES = 80
+CHAT_LINES, CHAT_MAX = 100, 200  # chat : messages gardés par salon, longueur d'un message
 MAX_CACHED_VIEWS = 24  # cadrages différents gardés en mémoire pour une même version du salon
 SINGLE, TOUR = "course", "tour"  # course unique ou Grand Tour
 MIN_TOUR_STAGES, MAX_TOUR_STAGES = 3, 21
@@ -207,6 +208,7 @@ class Room:
     initial_decks: dict = field(default_factory=dict)  # nom du coureur -> son deck au départ (panneau « Deck »)
     scene_id: int = 0  # numéro de la course en cours : la vue 3D ne recharge la route que s'il change
     _scene: Optional[dict] = None
+    chat: list = field(default_factory=list)  # messages des joueurs : {id, name, team, text}
     version: int = 1
     touched: float = field(default_factory=time.monotonic)
     lock: threading.RLock = field(default_factory=threading.RLock)
@@ -427,6 +429,23 @@ class Room:
         self._require_host(player)
         self.game = self.ctl = self.last_anim = self.tour = self.stage_result = None
         self.bump()
+
+    # ------------------------------------------------------------------ chat
+
+    def say(self, player: Player, text) -> None:
+        """Un message d'un joueur (ou d'un spectateur du salon). `version` ne change pas : un message ne fait ni
+        redessiner le plateau ni renvoyer la course, les navigateurs demandent les messages à part (chat_since)."""
+        text = " ".join(str(text or "").split())[:CHAT_MAX]
+        if not text:
+            raise OnlineError("Écris un message.")
+        last = self.chat[-1]["id"] if self.chat else 0
+        self.chat.append({"id": last + 1, "name": player.name, "team": player.team, "text": text})
+        del self.chat[:-CHAT_LINES]
+        self.touched = time.monotonic()
+
+    def chat_since(self, last: int) -> list[dict]:
+        """Les messages que le navigateur n'a pas encore (`last` : le numéro du dernier reçu, 0 : aucun)."""
+        return [m for m in self.chat if m["id"] > last]
 
     # ------------------------------------------------------------------ course
 
