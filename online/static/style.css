@@ -89,6 +89,8 @@ html.opening body { overflow: hidden; }
 /* menu simple (lien secret d'un parcours caché) : seulement le nombre d'équipes, le parcours en 3D */
 #lobby.simple-menu :is(#mode, #parcours, #extensions, #breakaway-row, #tour-settings, .host-only-link,
   .preview-tools, .seat-kind) { display: none !important; }
+.simple-meteo { display: flex; align-items: center; gap: 5px; margin-left: auto; color: var(--muted); font-size: 13px; cursor: pointer; }
+.simple-meteo input { width: auto; margin: 0; accent-color: var(--muted); }
 #lobby.simple-menu #preview { visibility: hidden; } /* jamais la carte 2D : rien tant que la 3D charge */
 #race.simple-menu #iso { display: none; } /* la course reste en 3D */
 /* menu simple sur téléphone (une seule colonne) : le parcours en 3D en grand tout en haut, sans profil ; dessous le

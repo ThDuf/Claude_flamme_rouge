@@ -376,7 +376,7 @@ function renderLobby(state) {
             lobby.tour_stages.map((s) => s.label).join(", ") +
             (lobby.rest_after ? ` (repos après l'étape ${lobby.rest_after})` : "") + " · " :
             `${lobby.parcours_label} · `) +
-    `${lobby.teams} équipes` + (lobby.simple_menu ? "" : " · " +
+    `${lobby.teams} équipes` + (lobby.simple_menu ? (lobby.extensions.includes("meteo") ? " · météo" : "") : " · " +
     (lobby.extensions.length ? "extensions : " + lobby.extensions.join(", ") : "jeu de base")) +
     (lobby.breakaway_available && lobby.breakaway ? " · variante Échappée" : "") +
     " — l'hôte règle la partie.";
@@ -386,7 +386,9 @@ function renderLobby(state) {
     if (document.activeElement !== $("teams")) $("teams").value = String(lobby.teams);
     for (const box of $("extensions").querySelectorAll("input")) box.checked = lobby.extensions.includes(box.value);
     $("breakaway").checked = lobby.breakaway;
+    $("simple-meteo-box").checked = lobby.extensions.includes("meteo");
   }
+  $("simple-meteo").classList.toggle("hidden", !(host && lobby.simple_menu));
   $("breakaway-row").classList.toggle("hidden", !(host && lobby.breakaway_available));
   const [w, h, ph] = lobby.preview_size;
   paint($("preview"), lobby.preview.map, w, h);
@@ -468,6 +470,9 @@ function buildSettings() {
   const teams = $("teams");
   for (let n = 2; n <= 6; n++) teams.append(el("option", { value: n }, `${n} équipes`));
   teams.addEventListener("change", () => settings({ teams: Number(teams.value) }));
+  const meteo = session.info.extensions.find((e) => e.key === "meteo"); // menu simple : une petite case à part
+  $("simple-meteo").title = meteo ? meteo.description : "";
+  $("simple-meteo-box").addEventListener("change", (ev) => settings({ extensions: ev.target.checked ? ["meteo"] : [] }));
   for (const ext of session.info.extensions) {
     const box = el("input", { type: "checkbox", value: ext.key });
     box.addEventListener("change", () => {

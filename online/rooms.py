@@ -35,7 +35,7 @@ from flamme_rouge.scene import build_scene
 from flamme_rouge.paths import PARCOURS_DIR
 from flamme_rouge.controller import BREAKAWAY, CHOOSE, EXHAUSTION, FINISHED, MOVEMENT, SLIPSTREAM, TurnController
 from flamme_rouge.track import BREAKAWAY as BREAKAWAY_TILE
-from flamme_rouge.extensions import EXTENSIONS, PELOTON
+from flamme_rouge.extensions import EXTENSIONS, METEO, PELOTON
 from flamme_rouge.game import TEAM_MUSCLE, TEAM_PELOTON, TEAM_PLAYER, Game
 from flamme_rouge.stage import format_time
 from flamme_rouge.tour import JERSEY_NAMES, StageResult, Tour, TourStage
@@ -98,7 +98,7 @@ class Player:
 # Les parcours cachés : absents de la liste, ils ne s'ouvrent qu'avec un lien secret (…/?secret=MOT), qui crée une
 # partie où le parcours est déjà choisi (et que seul ce salon voit). Le dépôt ne garde que l'empreinte SHA-256 du
 # mot, jamais le mot lui-même : empreinte -> (nom du fichier sans .json dans online/parcours_caches, menu simple).
-# Menu simple : le salon ne règle que le nombre d'équipes (ni parcours, ni Grand Tour, ni extensions), en vue 3D.
+# Menu simple : le salon ne règle que le nombre d'équipes et la météo (ni parcours, ni Grand Tour), en vue 3D.
 HIDDEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parcours_caches")
 HIDDEN_SECRETS = {
     "d9a00ec933c83efd05618afb188aaa180f12c731d8ae4384dec4a749dae01a3c": ("Ile d'Aix", False),
@@ -107,7 +107,7 @@ HIDDEN_SECRETS = {
 GROUP_HIDDEN = "Parcours secret"
 
 
-SIMPLE_MAX_TEAMS = 4  # menu simple : le jeu de base, de 2 à 4 équipes
+SIMPLE_MAX_TEAMS = 6  # menu simple : de 2 à 6 équipes (à 5 ou 6, l'extension Peloton se met toute seule)
 
 
 def hidden_choice(secret) -> tuple[Optional[Choice], bool]:
@@ -186,7 +186,7 @@ class Room:
     code: str
     choices: list[Choice]
     hidden: list[Choice] = field(default_factory=list)  # parcours cachés ouverts par un lien secret (ce salon seul)
-    simple_menu: bool = False  # menu simple (lien secret) : seulement le nombre d'équipes
+    simple_menu: bool = False  # menu simple (lien secret) : seulement le nombre d'équipes et la météo
     players: dict[str, Player] = field(default_factory=dict)
     host: Optional[str] = None  # jeton de l'hôte
     parcours: str = ""
@@ -319,9 +319,11 @@ class Room:
         de l'étape suivie d'un jour de repos (0 : pas de repos)."""
         self._require_host(player)
         self._require_lobby()
-        if self.simple_menu:  # menu simple : rien d'autre que le nombre d'équipes (et les places)
-            if any(v is not None for v in (parcours, extensions, breakaway, mode, tour_stages, rest_after)):
-                raise OnlineError("Dans ce salon, on ne choisit que le nombre d'équipes.")
+        if self.simple_menu:  # menu simple : rien d'autre que le nombre d'équipes, la météo (et les places)
+            if extensions is not None and not set(extensions) <= {METEO}:
+                raise OnlineError("Dans ce salon, la seule option est la météo.")
+            if any(v is not None for v in (parcours, breakaway, mode, tour_stages, rest_after)):
+                raise OnlineError("Dans ce salon, on ne choisit que le nombre d'équipes et la météo.")
             if teams is not None and not 2 <= int(teams) <= SIMPLE_MAX_TEAMS:
                 raise OnlineError(f"Dans ce salon, on joue de 2 à {SIMPLE_MAX_TEAMS} équipes.")
         if breakaway is not None:
@@ -354,6 +356,8 @@ class Room:
             self.teams = teams
         if self.teams > 4 and PELOTON not in self.extensions:
             self.extensions.add(PELOTON)  # 5 ou 6 équipes : extension Peloton
+        elif self.simple_menu and self.teams <= 4:
+            self.extensions.discard(PELOTON)  # menu simple, revenu à 4 équipes ou moins : le jeu de base
         if seats is not None:
             for team, kind in enumerate(list(seats)[: len(TEAM_COLORS)]):
                 if kind not in SEAT_KINDS:
