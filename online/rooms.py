@@ -250,16 +250,16 @@ class Room:
     def owner(self, team: int) -> Optional[Player]:
         return next((p for p in self.players.values() if p.owns(team)), None)
 
-    def team_label(self, team: int) -> str:
-        """« Équipe 1 (Alice) », « Équipe 2 (IA) »…"""
+    def team_who(self, team: int) -> str:
+        """Qui joue cette équipe : « Alice », « IA », « Équipe Peloton »…"""
         owner = self.owner(team)
         if self.game is not None and self.game.team_types[team] != TEAM_PLAYER:
-            who = SEAT_KINDS[self.game.team_types[team]]
-        elif owner is not None:
-            who = owner.name
-        else:
-            who = "IA"
-        return f"Équipe {team + 1} ({who})"
+            return SEAT_KINDS[self.game.team_types[team]]
+        return owner.name if owner is not None else "IA"
+
+    def team_label(self, team: int) -> str:
+        """« Équipe 1 (Alice) », « Équipe 2 (IA) »…"""
+        return f"Équipe {team + 1} ({self.team_who(team)})"
 
     # ------------------------------------------------------------------ salon
 
@@ -674,6 +674,8 @@ class Room:
             "revealed_turn": ctl.last_revealed_turn,
             "log": [{"text": line.text, "team": line.team, "heading": line.heading} for line in ctl.log[-LOG_LINES:]],
             "teams": [self.team_label(t) for t in range(len(g.team_types))],
+            # qui joue quelle couleur (résumé à droite et noms dans le journal)
+            "lineup": [{"team": t, "who": self.team_who(t), "color": TEAM_COLORS[t]} for t in range(len(g.team_types))],
             "finished": ctl.phase == FINISHED,
             "winner": self._winner_text(),
             "size": [width, height, profile_h],
