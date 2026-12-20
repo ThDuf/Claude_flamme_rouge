@@ -209,6 +209,9 @@ html.opening body { overflow: hidden; }
 /* à l'arrivée : un dossard un peu penché vers l'accueil du site ; place, taille (--bib) et format choisis par placeBib */
 #race > .board { position: relative; }
 body:not(.tv) #race:has(#more-site:not(.hidden)) #map-layer { background: var(--panel); } /* pas d'herbe autour du podium */
+/* à l'arrivée : les deux boutons sous le podium (placés par placeEndButtons, app.js) */
+.podium-actions { position: absolute; z-index: 3; transform: translateX(-50%); display: flex; gap: 10px; }
+.podium-actions button { box-shadow: 0 4px 14px #0007; }
 .more-site { --pin: radial-gradient(circle 5px, #0b1220 60%, #94a3b8 65% 95%, #0000);
              position: absolute; left: 0; top: 0; z-index: 6; width: 212px; padding: 0 14px 20px; border-radius: 8px;
              overflow: hidden; text-align: center; text-decoration: none; box-shadow: 0 10px 26px rgba(0, 0, 0, .45);

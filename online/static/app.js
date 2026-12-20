@@ -971,7 +971,7 @@ function currentView() {
 
 function setupZoom() {
   const layer = $("map-layer");
-  new ResizeObserver(() => placeBib()).observe(layer); // le dossard suit la taille du podium
+  new ResizeObserver(() => { placeBib(); placeEndButtons(); }).observe(layer); // le dossard et les boutons suivent le podium
   layer.addEventListener("wheel", (event) => {
     if (!session.state || !session.state.race || show3d()) return;
     event.preventDefault();
@@ -1094,6 +1094,7 @@ function drawBoard() {
   const bib = podium && !session.anim && !(race.tour && race.tour.stage < race.tour.stages);
   $("more-site").classList.toggle("hidden", !bib);
   if (bib) placeBib();
+  placeEndButtons(podium && !session.anim);
   // relecture : le profil sans coureurs ; leurs pastilles suivent la relecture sur le calque du profil
   paint($("profile"), replayActive(race) && race.profile_base ? race.profile_base : race.profile, w, ph);
 }
@@ -1151,6 +1152,36 @@ function placeBib() {
   }
   const scale = 0.7; // aucune place (écran minuscule) : contre le bord droit, sous le titre
   put(right - 4 - (bib.offsetWidth * 1.06 * scale) / 2, top + map.height * 0.4, scale);
+}
+
+// À l'arrivée, sur le podium : « Revoir la course » et « Revenir au salon » sous les marches (au milieu) ; sinon
+// (pendant la relecture), ils retournent dans la barre d'outils. `on` absent : on replace seulement (taille).
+function placeEndButtons(on) {
+  const box = $("podium-actions"), race = session.state && session.state.race;
+  const buttons = [$("toggle-podium"), $("back-lobby")];
+  if (on === undefined) on = !box.classList.contains("hidden");
+  const home = () => {
+    box.classList.add("hidden");
+    const tools = document.querySelector("#race > .tools");
+    if (buttons[0].parentElement !== tools) tools.append(...buttons);
+  };
+  if (!on || !race || !race.podium) return home();
+  if (buttons[0].parentElement !== box) box.append(...buttons);
+  box.classList.remove("hidden");
+  const [w, h] = race.size, board = box.parentElement.getBoundingClientRect(), map = $("map").getBoundingClientRect();
+  if (!map.width || !map.height) return home();
+  const k = Math.min(map.width / w, map.height / h); // le dessin, centré dans sa place
+  const x0 = map.left - board.left + (map.width - w * k) / 2, y0 = map.top - board.top + (map.height - h * k) / 2;
+  const boxes = podiumBoxes(race.podium).map(([l, t, r, b]) => [x0 + l * k, y0 + t * k, x0 + r * k, y0 + b * k]);
+  const steps = boxes.filter(([l, t, r, b]) => r - l > 20 * k && b - t > 20 * k); // les marches (pas les textes)
+  const ref = steps.length ? steps : boxes;
+  const cx = (Math.min(...ref.map((b) => b[0])) + Math.max(...ref.map((b) => b[2]))) / 2;
+  const below = Math.max(...boxes.map((b) => b[3])); // sous les marches et le classement écrit dessous
+  const bottom = map.bottom - board.top, top = below + 10;
+  // pas la place sous le podium (téléphone : il prend toute la hauteur) : ils restent dans la barre d'outils
+  if (top + box.offsetHeight + 4 > bottom || box.offsetWidth + 8 > map.width) return home();
+  box.style.left = `${Math.max(box.offsetWidth / 2 + 4, Math.min(cx, map.right - board.left - box.offsetWidth / 2 - 4))}px`;
+  box.style.top = `${top}px`;
 }
 
 // ------------------------------------------------------------------ revoir la course (à l'arrivée)
