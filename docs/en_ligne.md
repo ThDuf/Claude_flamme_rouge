@@ -83,6 +83,12 @@ qui rejoint avec le code.
 - Recharger la page ramène dans la partie (le navigateur garde ta place). À l'arrivée, l'hôte peut revenir au
   salon pour une revanche.
 
+## À l'arrivée
+
+Dans toutes les parties, un dossard un peu penché, « On remet ça ? », à droite du podium, mène à l'accueil du site dans
+un nouvel onglet (dans un Grand Tour, seulement à la dernière étape). Il prend la place laissée libre par le podium,
+en petit format sur un téléphone, et disparaît pendant la relecture.
+
 ## Parcours cachés
 
 Certains parcours ne sont pas dans la liste : ils s'ouvrent avec un lien secret, `https://…/?secret=MOT`. Ce
@@ -94,8 +100,6 @@ Un parcours caché peut aussi avoir un second lien, celui du **menu simple** : l
 parcours, sa vue 3D (d'emblée, sans toucher au réglage du navigateur) et le nombre d'équipes (2 à 4) ; ni choix du
 parcours, ni Grand Tour, ni extensions, ni type des places (le serveur refuse aussi ces réglages). La course
 reste en 3D : jamais la carte 2D (rien tant que la 3D charge), pas de bouton « Vue 3D ».
-À l'arrivée, un dossard « On remet ça ? » à droite du podium (un bandeau dessous sur un écran étroit, dont le
-téléphone) mène à l'accueil du site complet, dans un nouvel onglet ; il disparaît pendant la relecture.
 
 Un lien secret mène droit au salon : la partie se crée dès l'ouverture de la page, au dernier nom utilisé sur ce
 navigateur (sinon « Hôte »), sans passer par l'accueil. Une page de chargement couvre tout jusqu'à ce que le salon
