@@ -72,3 +72,13 @@ def test_stats_page_needs_its_password():
 def test_no_stats_page_without_a_password_set():
     assert not Suivi(echo=False).allows("")
     assert not Suivi(echo=False).allows("nimportequoi")
+
+
+def test_chat_messages_are_kept():
+    suivi = Suivi(salt="sel", echo=False)
+    api = Api(suivi=suivi)
+    created = api.handle("POST", "/api/create", {}, {"name": "Alice"})
+    api.handle("POST", "/api/chat", {}, {"code": created["code"], "token": created["token"], "text": "  bonne   course !"})
+    row = suivi.last(1)[0]
+    assert row["evenement"] == "chat" and row["nom"] == "Alice" and row["message"] == "bonne course !"
+    assert row["partie"] == created["code"]

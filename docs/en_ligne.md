@@ -117,7 +117,7 @@ l'empreinte. Le fichier du parcours, lui, reste lisible par qui consulte le dép
 ## Suivi des connexions
 
 Le serveur note qui joue (`online/suivi.py`) : chaque **création** de partie, chaque joueur qui **rejoint**,
-chaque **course lancée** et chaque **course finie**, avec la date, le nom choisi, le code de la partie, le
+chaque **course lancée**, chaque **course finie** et chaque message du **chat** (onglet « Chat » du tableur), avec la date, le nom choisi, le code de la partie, le
 parcours, les joueurs, le vainqueur, le type d'appareil (téléphone, tablette, ordinateur) et une empreinte
 anonyme du visiteur. L'adresse IP n'est jamais gardée : seulement son empreinte salée, qui permet de compter les
 visiteurs différents sans savoir qui ils sont.
@@ -137,12 +137,17 @@ Les événements vont à trois endroits :
    ```javascript
    const COLONNES = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "equipes", "extensions",
                      "vainqueur", "lien_secret", "menu_simple", "appareil", "visiteur"];
+   const COLONNES_CHAT = ["date", "partie", "parcours", "nom", "message", "appareil", "visiteur"];
 
    function doPost(e) {
      const ligne = JSON.parse(e.postData.contents);
-     const feuille = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-     if (feuille.getLastRow() === 0) feuille.appendRow(COLONNES);
-     feuille.appendRow(COLONNES.map((c) => (c in ligne ? ligne[c] : "")));
+     const tableur = SpreadsheetApp.getActiveSpreadsheet();
+     // les messages du chat dans l'onglet « Chat », le reste dans le premier onglet
+     const chat = ligne.evenement === "chat";
+     const feuille = chat ? (tableur.getSheetByName("Chat") || tableur.insertSheet("Chat")) : tableur.getSheets()[0];
+     const colonnes = chat ? COLONNES_CHAT : COLONNES;
+     if (feuille.getLastRow() === 0) feuille.appendRow(colonnes);
+     feuille.appendRow(colonnes.map((c) => (c in ligne ? ligne[c] : "")));
      return ContentService.createTextOutput("ok");
    }
    ```

@@ -149,6 +149,8 @@ class Api:
                 room.tour_next(player, int(body.get("stage") or 0), str(body.get("screen") or ""))
             elif path == "/api/chat":
                 room.say(player, body.get("text"))
+                self.suivi.note("chat", client, nom=player.name, partie=room.code, parcours=room.choice().label,
+                                message=room.chat[-1]["text"])
             elif path == "/api/lobby":
                 room.back_to_lobby(player)
             else:
@@ -209,7 +211,8 @@ def stats_page(api: Api) -> str:
         idle = int((time.monotonic() - room.touched) // 60)
         rooms.append(f"<tr><td>{esc(room.code)}</td><td>{esc(room.choice().label)}</td><td>{phase}</td>"
                      f"<td>{esc(names)}</td><td>il y a {idle} min</td></tr>")
-    columns = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "vainqueur", "appareil", "visiteur"]
+    columns = ["date", "evenement", "nom", "partie", "parcours", "joueurs", "vainqueur", "message", "appareil",
+               "visiteur"]
     events = "".join("<tr>" + "".join(f"<td>{esc(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
                      for row in api.suivi.last(200))
     sheet = "envoyé au tableur" if api.suivi.url else "pas de tableur (SUIVI_URL n'est pas réglée)"
