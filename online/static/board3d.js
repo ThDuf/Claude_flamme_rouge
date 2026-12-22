@@ -488,6 +488,7 @@ class Road {
       const before = z[i] - z[i - 1], after = z[i + 1] - z[i];
       return before * after <= 0 ? 0 : (before + after) / 2;
     });
+    this.edges = this.squares.map((_, s) => this.easedPaths(s));
   }
 
   // altitude (en cases de dénivelé) au bord fractionnaire u : u = s au bord arrière de la case s, s + 1 devant
@@ -501,13 +502,38 @@ class Road {
       + (-2 * t3 + 3 * t2) * this.z[i + 1] + (t3 - t2) * this.slopes[i + 1];
   }
 
-  // les bords gauche et droit d'une case, découpés finement (une ligne droite n'a que 2 points : la pente ne
-  // pourrait pas s'arrondir dessus)
+  // combien la route est plus large (+) ou plus étroite (−) que la case s, en files, au point u de la route : là où le
+  // nombre de files change, la largeur glisse en douceur d'une case avant à une case après. La somme des changements
+  // voisins ne dépasse jamais les largeurs des cases alentour, et au milieu d'une case un coureur a toujours sa place.
+  widening(s, u) {
+    const ease = (x) => { const f = Math.min(Math.max((x + 1) / 2, 0), 1); return f * f * (3 - 2 * f); };
+    let extra = 0;
+    for (let b = Math.max(s - 1, 1); b <= Math.min(s + 2, this.squares.length - 1); b++) { // b : le bord arrière de la case b
+      const change = this.squares[b].lanes - this.squares[b - 1].lanes;
+      if (change) extra += change * (ease(u - b) - (s >= b ? 1 : 0));
+    }
+    return extra;
+  }
+
+  // les bords gauche et droit d'une case, découpés finement (une ligne droite n'a que 2 points : ni la pente ni la
+  // largeur ne pourraient s'arrondir dessus)
   paths(s) {
-    const { left, right } = this.squares[s];
-    if (left.length > 2) return { left, right };
-    const cut = (a, b) => Array.from({ length: SLICES + 1 }, (_, k) => lerp2(a, b, k / SLICES));
-    return { left: cut(left[0], left[1]), right: cut(right[0], right[1]) };
+    return this.edges[s];
+  }
+
+  easedPaths(s) {
+    const { left, right, lanes } = this.squares[s], steps = Math.max(left.length - 1, SLICES);
+    const cut = (path, k) => { // le point k / steps du bord
+      const at = (k / steps) * (path.length - 1), i = Math.min(Math.floor(at), path.length - 2);
+      return lerp2(path[i], path[i + 1], at - i);
+    };
+    const eased = { left: [], right: [] };
+    for (let k = 0; k <= steps; k++) {
+      const l = cut(left, k), r = cut(right, k), out = this.widening(s, s + k / steps) / lanes / 2;
+      eased.left.push(lerp2(l, r, -out));
+      eased.right.push(lerp2(r, l, -out));
+    }
+    return eased;
   }
 
   laneCenter(s, lane) { // comme SquareGeom.lane_center : 0 = file de droite
@@ -566,21 +592,14 @@ class Road {
       // en haut la terre, au pied l'herbe (un talus, dans l'ordre des 6 points ci-dessus)
       for (const c of deep ? [cliff, grassy, grassy, cliff, grassy, cliff] : Array(6).fill(wall)) wallColors.push(c.r, c.g, c.b);
     };
-    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
     const last = this.squares.length - 1;
     this.squares.forEach((sq, s) => {
       const { left, right } = this.paths(s), m = left.length;
       const fill = new THREE.Color(sq.fill), wall = shade(sq.fill, WALL_SHADE);
-      // la route est une boîte fermée : une paroi au départ et au bout de la route, et là où la largeur change
-      // entre deux cases (sinon on verrait l'intérieur de la route par le trou)
+      // la route est une boîte fermée : une paroi au départ et au bout de la route
       const hb = this.heightAt(s, 0, m), hf = this.heightAt(s, m - 1, m);
       if (s === 0) wallQuad(left[0], hb, right[0], hb, wall);
       if (s === last) wallQuad(left[m - 1], hf, right[m - 1], hf, wall);
-      if (s > 0) {
-        const prev = this.paths(s - 1), pl = prev.left[prev.left.length - 1], pr = prev.right[prev.right.length - 1];
-        if (!same(pl, left[0])) wallQuad(pl, hb, left[0], hb, wall);
-        if (!same(pr, right[0])) wallQuad(pr, hb, right[0], hb, wall);
-      }
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m), h1 = this.heightAt(s, k + 1, m);
         for (let t = 0; t < 6; t++) topColors.push(fill.r, fill.g, fill.b);
@@ -629,7 +648,7 @@ class Road {
   arch(s, text, color, ink, flag = false) {
     const sq = this.squares[s];
     if (!sq) return null;
-    const [l, r] = [sq.left[0], sq.right[0]], road = this.heightAt(s, 0, 2);
+    const { left: [l], right: [r] } = this.paths(s), road = this.heightAt(s, 0, 2);
     const w = Math.hypot(l[0] - r[0], l[1] - r[1]), out = 0.3 / w; // les montants, à 0,3 case du bord
     const feet = [lerp2(l, r, -out), lerp2(r, l, -out)];
     if (feet.some(([x, y]) => this.terrain.nearAt(x, -y) < 0.12)) return null;
@@ -659,10 +678,10 @@ class Road {
 
   // une bande posée en travers de la route sur le bord arrière de la case s : arrivée (damier) ou départ (blanc)
   line(s, texture, depth) {
-    const sq = this.squares[Math.min(s, this.squares.length - 1)];
+    const { left, right } = this.paths(Math.min(s, this.squares.length - 1)), f = depth * (left.length - 1);
     const h = this.heightAt(s, 0, 2) + LINE_LIFT * 2;
-    const [l, r] = [sq.left[0], sq.right[0]];
-    const [lf, rf] = [lerp2(sq.left[0], sq.left[1], depth), lerp2(sq.right[0], sq.right[1], depth)];
+    const [l, r] = [left[0], right[0]];
+    const [lf, rf] = [lerp2(l, left[1], f), lerp2(r, right[1], f)];
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute([
       r[0], h, -r[1], l[0], h, -l[1], lf[0], h, -lf[1], r[0], h, -r[1], lf[0], h, -lf[1], rf[0], h, -rf[1]], 3));
