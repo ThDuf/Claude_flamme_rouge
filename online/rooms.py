@@ -51,6 +51,7 @@ PHONE_H_MIN, PHONE_H_MAX, PHONE_H_STEP = 200, 1000, 40
 PREVIEW_W, PREVIEW_H, PREVIEW_PROFILE_H = 700, 300, 110
 MAX_ROOMS, MAX_PLAYERS, NAME_MAX = 30, 12, 20
 ROOM_IDLE_SECONDS = 6 * 3600  # un salon sans activité depuis 6 h est oublié
+ROOM_GONE_SECONDS = 10 * 60  # serveur plein : un salon que plus aucun navigateur n'interroge depuis 10 min laisse sa place
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # sans I ni O (confondus avec 1 et 0)
 LOG_LINES = 80
 CHAT_LINES, CHAT_MAX = 100, 200  # chat : messages gardés par salon, longueur d'un message
@@ -210,7 +211,8 @@ class Room:
     _scene: Optional[dict] = None
     chat: list = field(default_factory=list)  # messages des joueurs : {id, name, team, text}
     version: int = 1
-    touched: float = field(default_factory=time.monotonic)
+    touched: float = field(default_factory=time.monotonic)  # dernière action (un clic, un message)
+    seen: float = field(default_factory=time.monotonic)  # dernière fois qu'un navigateur a demandé l'état
     lock: threading.RLock = field(default_factory=threading.RLock)
     _cache: dict = field(default_factory=dict)
 
@@ -823,7 +825,7 @@ class Lobby:
         clean_name(name)
         with self.lock:
             self._forget_idle()
-            if len(self.rooms) >= MAX_ROOMS:
+            if len(self.rooms) >= MAX_ROOMS and not self._forget_gone():
                 raise OnlineError("Trop de parties en cours sur ce serveur.")
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
             while code in self.rooms:
@@ -843,8 +845,17 @@ class Lobby:
 
     def _forget_idle(self) -> None:
         now = time.monotonic()
-        for code in [c for c, r in self.rooms.items() if now - r.touched > ROOM_IDLE_SECONDS]:
+        for code in [c for c, r in self.rooms.items() if now - max(r.touched, r.seen) > ROOM_IDLE_SECONDS]:
             del self.rooms[code]
+
+    def _forget_gone(self) -> bool:
+        """Serveur plein : oublie le salon quitté depuis le plus longtemps (plus aucune page ouverte dessus). Un lien
+        secret crée un salon à chaque ouverture de la page : sans cela, 30 visites bloqueraient le serveur 6 heures."""
+        code, room = min(self.rooms.items(), key=lambda item: item[1].seen)
+        if time.monotonic() - room.seen <= ROOM_GONE_SECONDS:
+            return False
+        del self.rooms[code]
+        return True
 
     def parcours_list(self) -> list[dict]:
         return [{"key": c.key, "label": c.label, "group": c.group, "details": c.details} for c in self.choices()]

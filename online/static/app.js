@@ -1440,6 +1440,7 @@ function renderRace(state, previousVersion, hadRace) {
   if (session.anim && session.anim.version === session.version) session.anim.race = race;
   $("race").classList.toggle("simple-menu", !!race.simple_menu);
   if (race.simple_menu) forceIso();
+  if (!race.finished) session.showPodium = true; // après « Revoir la course » : la prochaine arrivée montre son podium
   $("subtitle").textContent = race.finished ? "Arrivée" : `Tour ${race.turn}`;
   // téléphone : la place de la main est gardée toute la course, la carte ne change donc pas de taille
   $("race").classList.toggle("no-hand", race.finished || !state.me.teams.length);

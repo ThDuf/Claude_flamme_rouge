@@ -13,9 +13,16 @@ import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer
 import { placeFor } from "./lieux.js";
 
 const SKY = 0x16233a;
+// le plein jour, pour tous les parcours sans ambiance à eux (mêmes champs que `ambiance` dans lieux.js)
+const DAY = {
+  sky: [[0, "#3f8fd6"], [0.55, "#8cc4ec"], [1, "#d6ecf7"]], fog: "#b9d9ea",
+  sun: "#fff4dc", sunIntensity: 2.6, sunDir: [-0.7, 1.5, 0.8], hemiSky: "#dcefff", hemiGround: "#5d7a45", hemi: 1.9,
+};
+const FLAME_BEFORE = 10; // l'arche de la flamme rouge, à 10 cases de l'arrivée (un décor : aucun effet sur le jeu)
+const ARCH_HEIGHT = 1.75, ARCH_BANNER = 0.42; // au-dessus des coureurs et de leur étiquette
 const ROAD_EDGE = "#e2e8f0", LANE_LINE = "#64748b", SQUARE_LINE = "#2a3444";
 const CURRENT_RING = "#fde047", CRASH_MARK = "#ff4d4f";
-const WHEEL = "#1e293b", FRAME = "#cbd5e1", SKIN = "#f1c27d";
+const WHEEL = "#1e293b", FRAME = "#cbd5e1";
 const WALL_SHADE = 0.55; // les côtés de la route, plus sombres que le dessus
 // le terrain (voir class Terrain)
 const ROAD_BORDER = 0.22; // la bordure fine sous la chaussée (plus profonde seulement si le terrain est plus bas)
@@ -44,7 +51,9 @@ const SUITS = ["#111827", "#1f2937", "#374151", "#1e3a5f", "#4b5563", "#d6d3d1"]
 const TIES = ["#b91c1c", "#1d4ed8", "#a16207", "#be185d", "#15803d", "#111827"];
 const DRESSES = ["#f9a8d4", "#93c5fd", "#fde68a", "#c4b5fd", "#86efac", "#fca5a5", "#5eead4", "#1e3a8a"];
 const HATS = ["#f5f5f4", "#fbcfe8", "#1f2937", "#fde68a"];
-const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
+// herbe (la texture l'assombrit un peu), plus claire en haut du talus : en plein jour, ou sous l'ambiance d'un lieu
+const GREENS = { day: { low: "#4c8a3a", high: "#6da24a" }, mood: { low: "#2a6e44", high: "#3a8050" } };
+const greensOf = (place) => (place && place.def.ambiance ? GREENS.mood : GREENS.day);
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
 const SLICES = 6; // tranches d'une case droite : la route s'arrondit aux changements de pente
 const LINE_LIFT = 0.006; // les traits flottent juste au-dessus de la route (pas de scintillement)
@@ -55,10 +64,10 @@ const RACE_VIEW_AHEAD = 5; // vue course : les 5 prochaines cases devant le prem
 const MOVE_TIME = 0.6; // durée d'un changement de cadrage, en secondes
 const FIT_MARGIN = 0.92; // vue d'ensemble : le parcours occupe 92 % du cadre
 const RIDER_SCALE = 2.2; // les coureurs plus grands que nature : un vélo fait à peu près la longueur d'une case
-const DUST_BITS = 40;
+const DUST_BITS = 40; // grains du nuage de poussière d'une chute
 const SWEAT_DROPS = 6; // gouttes de sueur d'un coureur en montée
 const SWEAT = "#bfe3ff";
-const TIRED = "#ef4444"; // phase de fatigue : le maillot vire au rouge, un halo rouge pulse autour du coureur // grains du nuage de poussière d'une chute
+const TIRED = "#ef4444"; // phase de fatigue : le maillot vire au rouge, un halo rouge pulse autour du coureur
 
 const lerp = (a, b, f) => a + (b - a) * f;
 const rnd = (seed) => { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -66,6 +75,40 @@ const lerp2 = (p, q, f) => [lerp(p[0], q[0], f), lerp(p[1], q[1], f)];
 
 function shade(hex, f) {
   return new THREE.Color(hex).multiplyScalar(f);
+}
+
+// libère la mémoire de la carte graphique prise par un groupe qu'on retire de la scène (Three.js ne le fait pas
+// tout seul) ; les pièces communes à tous les coureurs (`shared`) restent
+function dispose(group) {
+  group.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      if (!m || m.userData.shared) continue;
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
+    if (o.isInstancedMesh) o.dispose();
+  });
+}
+
+// une seule géométrie à partir de plusieurs pièces : [géométrie, matrice, couleur] (null : déjà peinte). La carte
+// graphique dessine alors le tout en une fois au lieu d'une fois par pièce.
+function mergeParts(list) {
+  const position = [], normal = [], color = [];
+  for (const [geometry, matrix, paint] of list) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    const c = paint && new THREE.Color(paint);
+    for (const v of g.attributes.position.array) position.push(v);
+    for (const v of g.attributes.normal.array) normal.push(v);
+    if (!c) for (const v of g.attributes.color.array) color.push(v);
+    else for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  return out;
 }
 
 // ------------------------------------------------------------------ le terrain
@@ -176,7 +219,8 @@ class Terrain {
     g.rotateX(-Math.PI / 2); // à plat : x vers la droite, z vers l'avant
     g.translate(this.x0 + ((this.nx - 1) * TERRAIN_STEP) / 2, 0, this.z0 + ((this.nz - 1) * TERRAIN_STEP) / 2);
     const pos = g.attributes.position, top = Math.max(...this.h, 0.5);
-    const colors = new Float32Array(pos.count * 3), low = new THREE.Color(TERRAIN_GREEN), high = new THREE.Color(TERRAIN_HIGH);
+    const colors = new Float32Array(pos.count * 3), greens = greensOf(this.place);
+    const low = new THREE.Color(greens.low), high = new THREE.Color(greens.high);
     const c = new THREE.Color(), rock = new THREE.Color(ROCK), snow = new THREE.Color(SNOW);
     const ramp = (v, a, b) => { const f = Math.min(Math.max((v - a) / (b - a), 0), 1); return f * f * (3 - 2 * f); };
     for (let v = 0; v < pos.count; v++) {
@@ -486,14 +530,14 @@ class Road {
 
   build() {
     const group = new THREE.Group();
-    const top = [], topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
+    const topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
     this.place = placeFor(this.data.name); // un parcours au décor à lui (lieux.js), sinon null
     this.terrain = new Terrain(this);
     group.add(this.terrain.mesh());
     if (this.place) group.add(this.place.build(this, this.terrain, TERRAIN_STEP)); // avant le décor : ses mariés
     this.decor = new Decor(this);
     group.add(this.decor.group);
-    const cliff = new THREE.Color(CLIFF);
+    const cliff = new THREE.Color(CLIFF), grassy = new THREE.Color(greensOf(this.place).low);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;
     // une paroi sous la chaussée, du bord (p0, ha) au bord (p1, hb) : la bordure fine, plus profonde là où le terrain
@@ -510,11 +554,11 @@ class Road {
       const fa = foot(p0, ha), fb = foot(p1, hb);
       const a = v(...p0, ha), b = v(...p1, hb), a0 = v(...p0, fa), b0 = v(...p1, fb);
       walls.push(...a, ...a0, ...b0, ...a, ...b0, ...b);
-      // la bordure garde la couleur de la route ; une paroi plus haute (une falaise) est en terre
+      // la bordure garde la couleur de la route ; une paroi plus haute est un talus
       const ground = (q) => this.terrain.at(q[0], -q[1]);
       const deep = Math.max(ha - ground(p0), hb - ground(p1)) > ROAD_BORDER * 2;
-      const c = deep ? cliff : wall;
-      for (let t = 0; t < 6; t++) wallColors.push(c.r, c.g, c.b);
+      // en haut la terre, au pied l'herbe (un talus, dans l'ordre des 6 points ci-dessus)
+      for (const c of deep ? [cliff, grassy, grassy, cliff, grassy, cliff] : Array(6).fill(wall)) wallColors.push(c.r, c.g, c.b);
     };
     const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
     const last = this.squares.length - 1;
@@ -533,8 +577,6 @@ class Road {
       }
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m), h1 = this.heightAt(s, k + 1, m);
-        const l0 = v(...left[k], h0), r0 = v(...right[k], h0), l1 = v(...left[k + 1], h1), r1 = v(...right[k + 1], h1);
-        top.push(...r0, ...l0, ...l1, ...r0, ...l1, ...r1);
         for (let t = 0; t < 6; t++) topColors.push(fill.r, fill.g, fill.b);
         wallQuad(left[k], h0, left[k + 1], h1, wall);
         wallQuad(right[k], h0, right[k + 1], h1, wall);
@@ -551,16 +593,16 @@ class Road {
       const h = this.heightAt(s, 0, m) + LINE_LIFT;
       cross.push(...v(...left[0], h), ...v(...right[0], h));
     });
-    const mesh = (positions, colors) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const mesh = (g, colors) => {
       g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-      g.computeVertexNormals();
       const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
       m.receiveShadow = true;
       return m;
     };
-    group.add(mesh(top, topColors), mesh(walls, wallColors));
+    const sides = new THREE.BufferGeometry();
+    sides.setAttribute("position", new THREE.Float32BufferAttribute(walls, 3));
+    sides.computeVertexNormals();
+    group.add(mesh(this.topGeometry(0, this.squares.length, 0), topColors), mesh(sides, wallColors));
     const lines = (positions, color) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -569,6 +611,43 @@ class Road {
     group.add(lines(edges, ROAD_EDGE), lines(lanes, LANE_LINE), lines(cross, SQUARE_LINE));
     group.add(this.line(n, checkerTexture(), 0.22));
     group.add(this.line(this.data.start, null, START_DEPTH)); // ligne de départ (case 0 sans grille de départ)
+    // la flamme rouge avant l'arrivée, et l'arche de l'arrivée
+    const flame = this.arch(n - FLAME_BEFORE, "FLAMME ROUGE", "#d81e2c", "#ffffff", true);
+    this.finish = this.arch(n, "ARRIVÉE", "#f8fafc", "#111827");
+    for (const arch of [flame, this.finish]) if (arch) group.add(arch);
+    return group;
+  }
+
+  // une arche au-dessus de la route, au bord arrière de la case s : deux montants et une banderole lisible des deux
+  // côtés ; `flag` : un fanion rouge pend au milieu. null si un montant tomberait sur une autre route.
+  arch(s, text, color, ink, flag = false) {
+    const sq = this.squares[s];
+    if (!sq) return null;
+    const [l, r] = [sq.left[0], sq.right[0]], road = this.heightAt(s, 0, 2);
+    const w = Math.hypot(l[0] - r[0], l[1] - r[1]), out = 0.3 / w; // les montants, à 0,3 case du bord
+    const feet = [lerp2(l, r, -out), lerp2(r, l, -out)];
+    if (feet.some(([x, y]) => this.terrain.nearAt(x, -y) < 0.12)) return null;
+    const group = new THREE.Group(), span = w + 0.6;
+    group.position.set((l[0] + r[0]) / 2, road, -(l[1] + r[1]) / 2);
+    group.rotation.y = Math.atan2(l[1] - r[1], l[0] - r[0]); // +x : du bord droit au bord gauche
+    const paint = new THREE.MeshLambertMaterial({ color });
+    feet.forEach(([x, y], i) => {
+      const drop = Math.max(road - this.terrain.at(x, -y), 0) + 0.1, h = ARCH_HEIGHT + drop;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, h, 12), paint);
+      post.position.set((i ? -1 : 1) * (span / 2), h / 2 - drop, 0);
+      group.add(post);
+    });
+    const face = new THREE.MeshLambertMaterial({ map: bannerTexture(text, color, ink, (span + 0.14) / ARCH_BANNER) });
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(span + 0.14, ARCH_BANNER, 0.12), [paint, paint, paint, paint, face, face]);
+    banner.position.y = ARCH_HEIGHT + ARCH_BANNER / 2 - 0.05;
+    group.add(banner);
+    if (flag) {
+      const shape = new THREE.Shape([[-0.17, 0], [0.17, 0], [0, -0.36]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const pennant = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+      pennant.position.y = ARCH_HEIGHT - 0.05;
+      group.add(pennant);
+    }
+    group.traverse((o) => { o.castShadow = true; });
     return group;
   }
 
@@ -585,21 +664,33 @@ class Road {
     return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ ...(texture ? { map: texture } : { color: "#ffffff" }), side: THREE.DoubleSide }));
   }
 
-  // le dessus de la route des cases start à end − 1, soulevé de `lift` (route mouillée)
+  // la perpendiculaire à la chaussée au point `k` d'un bord de la case s, d'après la pente de la route : la même des
+  // deux côtés d'un trait, donc une lumière continue (calculée triangle par triangle, elle strie les virages en pente)
+  normalAt(s, k, m, left, right) {
+    const u = s + (m > 1 ? k / (m - 1) : 0), e = 0.05;
+    const slope = ((this.altitude(u + e) - this.altitude(u - e)) * this.lift) / (2 * e);
+    const ax = right[0] - left[0], ay = right[1] - left[1], w = Math.hypot(ax, ay) || 1;
+    const n = Math.hypot(slope, 1); // vers l'avant : (−ay, ax) dans le repère de la carte
+    return [(slope * ay) / w / n, 1 / n, (slope * ax) / w / n];
+  }
+
+  // le dessus de la route des cases start à end − 1, soulevé de `lift` (la chaussée, la route mouillée)
   topGeometry(start, end, lift) {
-    const top = [];
+    const top = [], normals = [];
     for (let s = start; s < end; s++) {
       const { left, right } = this.paths(s), m = left.length;
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m) + lift, h1 = this.heightAt(s, k + 1, m) + lift;
         const r0 = [right[k][0], h0, -right[k][1]], l0 = [left[k][0], h0, -left[k][1]];
         const r1 = [right[k + 1][0], h1, -right[k + 1][1]], l1 = [left[k + 1][0], h1, -left[k + 1][1]];
-        top.push(...r0, ...l0, ...l1, ...r0, ...l1, ...r1);
+        top.push(...r0, ...l1, ...l0, ...r0, ...r1, ...l1); // tournés vers le ciel
+        const n0 = this.normalAt(s, k, m, left[k], right[k]), n1 = this.normalAt(s, k + 1, m, left[k + 1], right[k + 1]);
+        normals.push(...n0, ...n1, ...n0, ...n0, ...n1, ...n1);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(top, 3));
-    g.computeVertexNormals();
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     return g;
   }
 
@@ -611,6 +702,25 @@ class Road {
     });
     return box;
   }
+}
+
+// la banderole d'une arche : le texte, aussi grand que la place le permet (`ratio` : largeur / hauteur)
+function bannerTexture(text, color, ink, ratio) {
+  const c = document.createElement("canvas");
+  c.height = 128;
+  c.width = Math.round(128 * ratio);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 84px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(text, c.width / 2, c.height / 2 + 4, c.width * 0.92);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 function checkerTexture() {
@@ -636,31 +746,26 @@ function checkerTexture() {
 
 const BB = [0, 0.1]; // le pédalier
 const CRANK = 0.045; // longueur d'une manivelle
-const THIGH = 0.12, SHIN = 0.125;
-const HANDS = [0.115, 0.235];
+const THIGH = 0.107, SHIN = 0.105, ARM = 0.063; // cuisse, tibia ; bras et avant-bras de même longueur
+const ANKLE = [-0.016, 0.026]; // la cheville, par rapport à la pédale (le pied est posé dessus)
+const HIP_Z = 0.026, FOOT_Z = 0.042, SHOULDER_Z = 0.043, HAND_Z = 0.045; // écartement des membres
 const WHEEL_R = 0.085;
 const CADENCE = 2.2 * Math.PI * 2; // tours de pédalier par case parcourue (× 2π)
-const POSES = { // hanche, épaules et tête (par rapport aux épaules), dans le repère du vélo
-  rouleur: { hip: [-0.035, 0.245], shoulder: [0.072, 0.34], head: [0.028, 0.05] },
-  sprinteur: { hip: [-0.03, 0.235], shoulder: [0.088, 0.3], head: [0.028, 0.05] },
-  danseuse: { hip: [0.015, 0.29], shoulder: [0.105, 0.35], head: [0.028, 0.05] },
+const HOODS = [0.142, 0.252], DROPS = [0.136, 0.206]; // les mains sur les cocottes, ou en bas du guidon
+const POSES = { // hanche, épaules, tête (par rapport aux épaules) et mains, dans le repère du vélo
+  rouleur: { hip: [-0.035, 0.262], shoulder: [0.07, 0.345], head: [0.03, 0.052], hands: HOODS },
+  sprinteur: { hip: [-0.032, 0.257], shoulder: [0.082, 0.308], head: [0.034, 0.046], hands: DROPS },
+  danseuse: { hip: [0.012, 0.288], shoulder: [0.102, 0.358], head: [0.03, 0.05], hands: HOODS },
   // recherche de vitesse : les fesses en arrière, le buste à plat, la poitrine sur le guidon, la tête basse
-  descente: { hip: [-0.06, 0.252], shoulder: [0.112, 0.252], head: [0.04, 0.03] },
+  descente: { hip: [-0.06, 0.264], shoulder: [0.09, 0.268], head: [0.042, 0.03], hands: DROPS },
 };
-const SHORTS = "#111827";
+const SHORTS = "#111827", GLOVE = "#1f2937", LENS = "#0b1220", RUBBER = "#1b2230", STEEL = "#aab6c5";
 const DUST = "#eadcb8";
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const TIRED_COLOR = new THREE.Color(TIRED);
 
 const parts = {
-  wheel: new THREE.TorusGeometry(WHEEL_R, 0.012, 6, 22),
-  spoke: new THREE.BoxGeometry(WHEEL_R * 2, 0.006, 0.006),
-  tube: new THREE.CylinderGeometry(0.009, 0.009, 1, 6),
-  limb: new THREE.CylinderGeometry(0.019, 0.016, 1, 8),
-  joint: new THREE.SphereGeometry(0.02, 8, 6),
-  torso: new THREE.CapsuleGeometry(0.05, 0.12, 4, 10),
-  head: new THREE.SphereGeometry(0.04, 14, 10),
-  helmet: new THREE.SphereGeometry(0.048, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  glasses: new THREE.BoxGeometry(0.018, 0.014, 0.07),
+  tube: new THREE.CylinderGeometry(0.0085, 0.0085, 1, 8),
   saddle: (() => { // une selle : large à l'arrière, fine au bec
     const shape = new THREE.Shape();
     shape.moveTo(-0.035, -0.022);
@@ -668,13 +773,11 @@ const parts = {
     shape.lineTo(0.02, 0.009);
     shape.quadraticCurveTo(0.04, 0, 0.02, -0.009);
     shape.closePath();
-    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelSize: 0.004,
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: true, bevelSize: 0.004,
                                                   bevelThickness: 0.004, bevelSegments: 2 });
     g.rotateX(-Math.PI / 2); // à plat, le bec vers +x
     return g;
   })(),
-  crank: new THREE.BoxGeometry(CRANK, 0.008, 0.008),
-  pedal: new THREE.BoxGeometry(0.03, 0.008, 0.03),
   drop: (() => { const g = new THREE.SphereGeometry(0.01, 8, 6); g.scale(1, 1.6, 1); return g; })(), // goutte allongée
   shadow: new THREE.CircleGeometry(0.24, 20), // ombre et anneaux au sol, à la taille des coureurs
   ring: new THREE.RingGeometry(0.3, 0.37, 28),
@@ -682,7 +785,7 @@ const parts = {
   wake: (() => { const g = new THREE.ConeGeometry(0.17, 0.9, 18, 1, true); g.rotateZ(Math.PI / 2); g.translate(-0.55, 0.22, 0); return g; })(),
 };
 
-// place un cylindre (ou un membre) de a à b ; `width` épaissit sans allonger
+// place un cylindre de a à b ; `width` épaissit sans allonger
 function stretch(mesh, a, b, width = 1) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const length = dir.length();
@@ -690,6 +793,171 @@ function stretch(mesh, a, b, width = 1) {
   mesh.scale.set(width, Math.max(length, 1e-4), width);
   mesh.quaternion.setFromUnitVectors(Y_AXIS, dir.normalize());
 }
+
+// pose un membre en a, tourné vers b, sans jamais vriller : son côté z reste sur le côté du coureur. Son x regarde
+// alors le ventre pour un membre qui monte (le buste), et l'arrière pour un membre qui descend (le mollet)
+const AIM = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4() };
+function aim(mesh, a, b) {
+  const { x, y, z, m } = AIM;
+  y.subVectors(b, a).normalize();
+  z.set(0, 0, 1).addScaledVector(y, -y.z).normalize();
+  x.crossVectors(y, z);
+  mesh.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z));
+  mesh.position.copy(a);
+}
+
+// un volume arrondi autour de l'axe y : des anneaux [y, rayon en x, rayon en z, décalage en x], fermé aux deux
+// bouts, peint case par case par `paint(anneau, angle)` (angle 0 : vers +x ; ±π/2 : les côtés)
+function loft(rings, paint, sides = 12) {
+  const position = [], index = [], color = [], n = rings.length;
+  for (const [y, rx, rz, x = 0] of rings) {
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      position.push(x + Math.cos(a) * rx, y, Math.sin(a) * rz);
+    }
+  }
+  for (const k of [0, n - 1]) position.push(rings[k][3] || 0, rings[k][0], 0); // le milieu des deux bouts
+  const c = new THREE.Color();
+  const face = (ids, ring, i) => {
+    const a = ((i + 0.5) / sides) * Math.PI * 2;
+    c.set(paint(ring, a > Math.PI ? a - Math.PI * 2 : a));
+    index.push(...ids);
+    ids.forEach(() => color.push(c.r, c.g, c.b));
+  };
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides, top = (n - 1) * sides;
+    face([n * sides, i, j], 0, i);
+    for (let k = 0; k < n - 1; k++) {
+      const a = k * sides + i, b = k * sides + j;
+      face([a, a + sides, b + sides, a, b + sides, b], k, i);
+    }
+    face([n * sides + 1, top + j, top + i], n - 2, i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals(); // lisse, avant de séparer les faces pour les peindre
+  const out = g.toNonIndexed();
+  out.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  return out;
+}
+
+// Les pièces qui ne bougent pas l'une par rapport à l'autre sont fusionnées, une fois pour tous les coureurs :
+// les roues et le pédalier (les mêmes pour tous), le vélo et la tenue (un jeu par équipe, type et couleur de peau).
+const PAINTED = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: "#3a4250" });
+PAINTED.userData.shared = true;
+const share = (set) => { for (const g of Object.values(set)) g.userData.shared = true; return set; };
+const at = (x, y, z, turn = 0) => new THREE.Matrix4().makeRotationZ(turn).setPosition(x, y, z);
+const vec = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+const rod = (a, b, paint, width = 1) => { // un tube du cadre
+  const o = new THREE.Object3D();
+  stretch(o, a, b, width);
+  o.updateMatrix();
+  return [parts.tube, o.matrix, paint];
+};
+const disc = (radius, depth, sides = 18) => new THREE.CylinderGeometry(radius, radius, depth, sides).rotateX(Math.PI / 2);
+
+const bikeParts = share({
+  // roues du rouleur : jante fine et rayons ; du sprinteur : jante haute, profilée, à cinq bâtons
+  wheelR: mergeParts([
+    [new THREE.TorusGeometry(WHEEL_R, 0.0085, 8, 32), null, RUBBER],
+    [new THREE.TorusGeometry(WHEEL_R - 0.011, 0.005, 6, 32), null, STEEL],
+    ...Array.from({ length: 6 }, (_, i) => [new THREE.BoxGeometry(WHEEL_R * 1.75, 0.0028, 0.0028), at(0, 0, 0, (i * Math.PI) / 6), FRAME]),
+    [disc(0.01, 0.03, 10), null, WHEEL]]),
+  wheelS: mergeParts([
+    [new THREE.TorusGeometry(WHEEL_R, 0.0085, 8, 32), null, RUBBER],
+    [new THREE.TorusGeometry(WHEEL_R - 0.02, 0.013, 4, 32).scale(1, 1, 0.45), null, "#64748b"],
+    [new THREE.TorusGeometry(WHEEL_R - 0.01, 0.0045, 6, 32), null, "#e2e8f0"],
+    ...Array.from({ length: 5 }, (_, i) => [new THREE.BoxGeometry(0.056, 0.011, 0.005).translate(0.03, 0, 0), at(0, 0, 0, (i * Math.PI * 2) / 5), "#64748b"]),
+    [disc(0.012, 0.03, 10), null, WHEEL]]),
+  cranks: mergeParts([
+    [disc(0.026, 0.004, 20), at(0, 0, 0.018), STEEL], [disc(0.017, 0.006), at(0, 0, 0.018), WHEEL], // le plateau
+    ...[1, -1].flatMap((side) => [ // les deux manivelles, à l'opposé l'une de l'autre
+      [new THREE.BoxGeometry(CRANK, 0.009, 0.007), at((side * CRANK) / 2, 0, side * 0.027), STEEL],
+      [new THREE.BoxGeometry(0.028, 0.007, 0.026), at(side * CRANK, 0, side * FOOT_Z), WHEEL]])]),
+});
+
+// le cadre aux couleurs de l'équipe : fourche, selle, bidon, chaîne et guidon de course
+function frameOf(team, accent) {
+  const rear = vec(-0.12, 0.097), bb = vec(0, 0.1), seat = vec(-0.034, 0.215), head = vec(0.092, 0.218), low = vec(0.1, 0.19);
+  const side = (v, z) => vec(v.x, v.y, z);
+  const list = [
+    rod(bb, seat, team, 1.05), rod(seat, head, team), rod(bb, low, team, 1.35), rod(vec(0.101, 0.186), vec(0.089, 0.228), accent, 1.25),
+    rod(seat, vec(-0.04, 0.244), WHEEL, 0.8), [parts.saddle, at(-0.036, 0.243, 0), WHEEL], // la tige et la selle
+    rod(vec(0.089, 0.23), vec(0.118, 0.238), WHEEL, 0.9), // la potence
+    rod(vec(0.025, 0.134), vec(0.052, 0.159), accent, 1.7), rod(vec(0.052, 0.159), vec(0.059, 0.1655), WHEEL, 1), // le bidon
+    [disc(0.015, 0.008, 14), at(rear.x, rear.y, 0.018), STEEL], // les pignons, la chaîne et le dérailleur
+    rod(vec(-0.12, 0.111, 0.018), vec(0, 0.125, 0.018), WHEEL, 0.28), rod(vec(-0.117, 0.07, 0.018), vec(0, 0.075, 0.018), WHEEL, 0.28),
+    rod(vec(-0.12, 0.094, 0.02), vec(-0.115, 0.068, 0.02), WHEEL, 0.6),
+  ];
+  for (const z of [-1, 1]) {
+    list.push(rod(side(bb, z * 0.008), side(rear, z * 0.014), team, 0.6), rod(side(seat, z * 0.006), side(rear, z * 0.014), accent, 0.55),
+              rod(vec(0.1, 0.19, z * 0.01), vec(0.12, 0.097, z * 0.013), accent, 0.75), // la fourche
+              rod(vec(0.118, 0.238), vec(0.118, 0.238, z * HAND_Z), WHEEL, 0.75));
+    const curve = new THREE.CatmullRomCurve3([[0.118, 0.238], [0.139, 0.237], [0.151, 0.219], [0.142, 0.201], [0.116, 0.198]]
+      .map(([x, y]) => vec(x, y, z * HAND_Z)));
+    list.push([new THREE.TubeGeometry(curve, 12, 0.0068, 6), null, WHEEL],
+              rod(vec(0.135, 0.238, z * HAND_Z), vec(0.15, 0.254, z * HAND_Z), WHEEL, 0.85)); // la cocotte
+  }
+  return mergeParts(list);
+}
+
+// le coureur. Rouleur : bande claire sur la poitrine, casque ajouré ; sprinteur : trapu, épaules et manches claires,
+// casque profilé. `accent` : la deuxième couleur du maillot, lisible sur celle de l'équipe
+function kitOf(team, accent, skin, sprinter) {
+  const w = sprinter ? 1.16 : 1; // largeur d'épaules
+  const torso = loft([[-0.03, 0.018, 0.022], [-0.021, 0.034, 0.038], [0.002, 0.04, 0.043], [0.022, 0.038, 0.041, -0.002],
+    [0.026, 0.038, 0.041, -0.002], [0.055, 0.038, 0.041 * w, -0.007], [0.082, 0.04, 0.046 * w, -0.008], [0.1, 0.039, 0.05 * w, -0.006],
+    [0.118, 0.035, 0.051 * w, -0.003], [0.134, 0.027, 0.043 * w], [0.146, 0.016, 0.022 * w, 0.002]], (ring, a) => {
+    if (ring < 3) return SHORTS;
+    if (ring === 3) return accent; // l'élastique du maillot
+    if (sprinter) return ring >= 7 ? accent : Math.abs(Math.abs(a) - Math.PI / 2) < 0.5 ? SHORTS : team;
+    return ring === 6 || ring === 7 ? accent : team;
+  }, 16);
+  const bib = [new THREE.BoxGeometry(0.004, 0.034, 0.042), at(-0.0455, 0.055, 0, 0.03), "#f8fafc"]; // le dossard, dans le dos
+  const digits = [-1, 1].map((z) => [new THREE.BoxGeometry(0.004, 0.02, 0.007), at(-0.0465, 0.055, z * 0.008, 0.03), "#111827"]);
+  const helmet = sprinter
+    ? [[new THREE.SphereGeometry(0.045, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.54).scale(1.32, 0.95, 0.98), at(-0.012, 0.006, 0, 0.1), team],
+       [new THREE.SphereGeometry(0.0455, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.33, 0.96, 0.26), at(-0.012, 0.006, 0, 0.1), accent]]
+    : [[new THREE.SphereGeometry(0.045, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.54).scale(1.14, 0.98, 0.98), at(-0.005, 0.006, 0, 0.1), team],
+       ...[-0.5, 0, 0.5].map((tilt) => [new THREE.SphereGeometry(0.0462, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.4).scale(1.1, 0.99, 0.11)
+         .rotateX(tilt), at(-0.005, 0.006, 0, 0.1), SHORTS])]; // les aérations
+  const head = mergeParts([
+    [new THREE.SphereGeometry(0.037, 16, 12).scale(1, 1.12, 0.9), null, skin],
+    [new THREE.SphereGeometry(0.008, 8, 6), at(0.038, -0.009, 0), skin], // le nez
+    [new THREE.SphereGeometry(0.0395, 14, 4, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.4, Math.PI * 0.15).scale(1.03, 1, 0.95), null, LENS],
+    rod(vec(-0.006, -0.02), vec(-0.03, -0.056), skin, 2), // le cou
+    ...helmet]);
+  const sleeve = sprinter ? accent : team;
+  return share({
+    torso: mergeParts([[torso, null, null], bib, ...digits]),
+    head,
+    upperArm: loft([[-0.014, 0.01, 0.01], [-0.006, 0.019, 0.019], [0.012, 0.0205, 0.0205], [0.036, 0.018, 0.018], [0.04, 0.0185, 0.0185],
+      [0.044, 0.0145, 0.0145], [ARM, 0.0135, 0.0135], [ARM + 0.008, 0.008, 0.008]], (ring) => (ring < 3 ? sleeve : ring === 3 ? team : skin), 10),
+    foreArm: loft([[-0.01, 0.007, 0.007], [0, 0.0135, 0.0135], [0.02, 0.0145, 0.0145], [0.045, 0.0105, 0.0105], [0.049, 0.013, 0.013],
+      [0.062, 0.016, 0.0145], [0.074, 0.013, 0.012], [0.08, 0.006, 0.006]], (ring) => (ring < 3 ? skin : GLOVE), 10),
+    thigh: loft([[-0.02, 0.014, 0.014], [-0.01, 0.027, 0.024], [0.015, 0.031, 0.027], [0.05, 0.028, 0.025], [0.066, 0.025, 0.0235], [0.071, 0.0255, 0.024],
+      [0.075, 0.022, 0.021], [THIGH - 0.008, 0.019, 0.0185], [THIGH + 0.006, 0.0165, 0.016], [THIGH + 0.014, 0.008, 0.008]],
+    (ring) => (ring < 4 ? SHORTS : ring === 4 ? team : skin), 12),
+    shin: loft([[-0.012, 0.009, 0.009], [-0.002, 0.0165, 0.016], [0.018, 0.0175, 0.017, 0.003], [0.038, 0.019, 0.017, 0.006], [0.058, 0.0145, 0.014, 0.003],
+      [0.07, 0.012, 0.0115], [0.074, 0.0135, 0.013], [SHIN - 0.004, 0.012, 0.0115], [SHIN + 0.006, 0.008, 0.008]],
+    (ring) => (ring < 5 ? skin : "#f8fafc"), 12), // le mollet à l'arrière, la chaussette blanche
+    shoe: mergeParts([[new THREE.SphereGeometry(0.02, 12, 8).scale(1.75, 0.72, 0.78), at(0.004, 0.018, 0), accent],
+                      [new THREE.BoxGeometry(0.058, 0.006, 0.024), at(0.004, 0.007, 0), SHORTS]]),
+    frame: frameOf(team, accent),
+  });
+}
+
+const kits = new Map(); // gardées pour toutes les courses : quelques équipes, jamais plus
+function kitFor(team, sprinter, skin) {
+  const key = `${team} ${sprinter} ${skin}`;
+  if (!kits.has(key)) {
+    const c = new THREE.Color(team), light = 0.21 * c.r + 0.72 * c.g + 0.07 * c.b;
+    kits.set(key, kitOf(team, light > 0.55 ? "#1e293b" : "#f8fafc", skin, sprinter));
+  }
+  return kits.get(key);
+}
+share(parts);
 
 // le genou : à distance THIGH de la hanche et SHIN du pied, toujours vers l'avant
 function knee(hip, foot) {
@@ -700,17 +968,22 @@ function knee(hip, foot) {
   return [hip[0] + a * ux - h * uy, hip[1] + a * uy + h * ux];
 }
 
+// le coude : à distance ARM de l'épaule et de la main, plié vers l'arrière, le bas et l'extérieur
+function elbowOf(top, hand, side) {
+  const along = hand.clone().sub(top), d = Math.min(along.length(), ARM * 2 - 1e-3);
+  along.normalize();
+  const out = vec(-0.5, -0.6, side * 0.55);
+  out.addScaledVector(along, -out.dot(along)).normalize();
+  return top.clone().addScaledVector(along, d / 2).addScaledVector(out, Math.sqrt(ARM * ARM - (d * d) / 4));
+}
+
 class RiderView {
   constructor(r, colors) {
-    const fill = new THREE.Color(colors.fill[r.team]);
     this.sprinter = r.name.endsWith("S");
     this.base = this.sprinter ? POSES.sprinteur : POSES.rouleur;
-    this.pose = { hip: [...this.base.hip], shoulder: [...this.base.shoulder], head: [...this.base.head] };
-    const lambert = (color) => new THREE.MeshLambertMaterial({ color });
-    const team = lambert(fill), skin = lambert(SKIN), dark = lambert(WHEEL), metal = lambert(FRAME);
-    const shorts = lambert(SHORTS);
-    this.teamMat = team;
-    this.teamColor = fill.clone();
+    this.pose = Object.fromEntries(Object.entries(this.base).map(([key, p]) => [key, [...p]]));
+    const kit = kitFor(colors.fill[r.team], this.sprinter, SKINS[(r.team + (this.sprinter ? 2 : 0)) % SKINS.length]);
+    this.skin = new THREE.MeshLambertMaterial({ vertexColors: true }); // la tenue et la peau : à lui, il peut rougir
 
     this.group = new THREE.Group(); // à la place du coureur sur la route, tourné vers l'arrivée
     this.slope = new THREE.Group(); // penché comme la route : vélo, coureur, ombre et anneaux suivent la pente
@@ -722,68 +995,22 @@ class RiderView {
     this.body = new THREE.Group();
     this.model.add(this.bike, this.body);
 
-    // le vélo : deux roues à rayons, le cadre, le guidon, le pédalier
+    // le vélo : deux roues, le cadre (selle et guidon compris), le pédalier
     this.wheels = [-0.12, 0.12].map((x) => {
-      const w = new THREE.Group();
+      const w = new THREE.Mesh(this.sprinter ? bikeParts.wheelS : bikeParts.wheelR, PAINTED);
       w.position.set(x, WHEEL_R + 0.012, 0);
-      w.add(new THREE.Mesh(parts.wheel, dark));
-      for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
-        const s = new THREE.Mesh(parts.spoke, metal);
-        s.rotation.z = a;
-        w.add(s);
-      }
-      this.bike.add(w);
       return w;
     });
-    const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-    const tubes = [[v(-0.12, 0.097), v(0, 0.1)], [v(0, 0.1), v(-0.035, 0.235)], [v(-0.035, 0.215), v(0.095, 0.215)],
-                   [v(0, 0.1), v(0.095, 0.215)], [v(0.095, 0.215), v(0.12, 0.097)], [v(0.095, 0.215), v(0.11, 0.24)],
-                   [v(-0.12, 0.097), v(-0.035, 0.215)]];
-    for (const [a, b] of tubes) {
-      const t = new THREE.Mesh(parts.tube, metal);
-      stretch(t, a, b);
-      this.bike.add(t);
-    }
-    const saddle = new THREE.Mesh(parts.saddle, dark); // en haut de la tige de selle
-    saddle.position.set(-0.035, 0.232, 0);
-    this.bike.add(saddle);
-    const bar = new THREE.Mesh(parts.tube, metal);
-    stretch(bar, v(0.115, 0.24, -0.05), v(0.115, 0.24, 0.05));
-    this.bike.add(bar);
-    this.crankSet = new THREE.Group();
+    this.crankSet = new THREE.Mesh(bikeParts.cranks, PAINTED);
     this.crankSet.position.set(BB[0], BB[1], 0);
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Group();
-      arm.rotation.z = side > 0 ? 0 : Math.PI;
-      const c = new THREE.Mesh(parts.crank, metal);
-      c.position.set(CRANK / 2, 0, side * 0.03);
-      const p = new THREE.Mesh(parts.pedal, dark);
-      p.position.set(CRANK, 0, side * 0.045);
-      arm.add(c, p);
-      this.crankSet.add(arm);
-    }
-    this.bike.add(this.crankSet);
+    this.bike.add(...this.wheels, new THREE.Mesh(kit.frame, PAINTED), this.crankSet);
 
-    // le coureur : buste, tête, casque, lunettes, bras, jambes
-    this.torso = new THREE.Mesh(parts.torso, team);
-    this.torso.userData.width = this.sprinter ? 1.18 : 1;
-    this.head = new THREE.Group();
-    this.head.add(new THREE.Mesh(parts.head, skin));
-    const helmet = new THREE.Mesh(parts.helmet, team);
-    helmet.position.y = 0.004;
-    helmet.scale.set(1.08, 0.85, 0.92);
-    const glasses = new THREE.Mesh(parts.glasses, dark);
-    glasses.position.set(0.036, 0.004, 0);
-    this.head.add(helmet, glasses);
-    this.neck = new THREE.Mesh(parts.limb, skin);
-    this.body.add(this.torso, this.head, this.neck);
-    this.arms = [-1, 1].map(() => { const m = new THREE.Mesh(parts.limb, team); this.body.add(m); return m; });
-    this.legs = [-1, 1].map((side) => {
-      const thigh = new THREE.Mesh(parts.limb, shorts), shin = new THREE.Mesh(parts.limb, skin);
-      const joint = new THREE.Mesh(parts.joint, skin);
-      this.body.add(thigh, shin, joint);
-      return { side, thigh, shin, joint };
-    });
+    // le coureur : buste, tête (cou, casque et lunettes compris), bras et jambes articulés
+    const piece = (geometry) => { const m = new THREE.Mesh(geometry, this.skin); this.body.add(m); return m; };
+    this.torso = piece(kit.torso);
+    this.head = piece(kit.head);
+    this.arms = [-1, 1].map((side) => ({ side, upper: piece(kit.upperArm), fore: piece(kit.foreArm) }));
+    this.legs = [-1, 1].map((side) => ({ side, thigh: piece(kit.thigh), shin: piece(kit.shin), shoe: piece(kit.shoe) }));
     this.model.traverse((o) => { o.castShadow = true; });
 
     // l'ombre, l'anneau (celui qui choisit ; rouge à terre), l'étiquette
@@ -860,11 +1087,10 @@ class RiderView {
     this.last = (this.last || new THREE.Vector3()).copy(this.group.position);
     const moving = moved > 1e-4 && !crashed;
     const square = road.squares[Math.min(Math.max(Math.round(p), 0), road.squares.length - 1)];
-    // en danseuse dans les montées, même à l'arrêt (on voit qui grimpe) ; recroquevillé en descente quand il roule
     // en danseuse dans les montées, écrasé sur le guidon dans les descentes, même à l'arrêt (on voit le relief)
     const target = square.kind === "A" ? POSES.danseuse : square.kind === "D" ? POSES.descente : this.base;
     const k = Math.min(1, dt * 6); // la posture change en douceur
-    for (const key of ["hip", "shoulder", "head"]) {
+    for (const key of ["hip", "shoulder", "head", "hands"]) {
       this.pose[key][0] = lerp(this.pose[key][0], target[key][0], k);
       this.pose[key][1] = lerp(this.pose[key][1], target[key][1], k);
     }
@@ -886,17 +1112,22 @@ class RiderView {
     this.ring.visible = current || crashed;
     this.ring.material.color.set(crashed ? CRASH_MARK : CURRENT_RING);
     this.tag.classList.toggle("crashed", crashed);
-    this.wake.material.opacity = wake ? 0.16 + 0.08 * Math.sin(t * 8) : 0;
+    this.wake.visible = !!wake;
+    this.wake.material.opacity = 0.16 + 0.08 * Math.sin(t * 8);
     this.speed.visible = !!draft;
     if (draft) this.speedLines(t);
     this.tire(!!tired, t);
   }
 
-  // il va prendre une carte Fatigue : maillot qui vire au rouge, halo et anneau rouges qui pulsent
+  // il va prendre une carte Fatigue : le coureur vire au rouge, halo et anneau rouges qui pulsent
   tire(tired, t) {
     const beat = 0.5 + 0.5 * Math.sin(t * 5);
-    this.teamMat.color.copy(this.teamColor);
-    if (tired) this.teamMat.color.lerp(new THREE.Color(TIRED), 0.55 + 0.3 * beat);
+    this.skin.color.set("#ffffff");
+    this.skin.emissive.set("#000000");
+    if (tired) {
+      this.skin.color.lerp(TIRED_COLOR, 0.35 + 0.25 * beat);
+      this.skin.emissive.copy(TIRED_COLOR).multiplyScalar(0.3 + 0.25 * beat);
+    }
     this.halo.visible = this.pulse.visible = tired;
     this.tag.classList.toggle("tired", tired);
     if (!tired) return;
@@ -909,28 +1140,29 @@ class RiderView {
 
   // le corps dans la posture du moment
   pose3d(rock) {
-    const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-    const { hip, shoulder } = this.pose;
+    const { hip, shoulder, head, hands } = this.pose;
     this.bike.rotation.x = rock;
     this.body.rotation.x = rock;
-    stretch(this.torso, v(...hip), v(...shoulder), this.torso.userData.width);
-    this.torso.scale.y /= 0.22; // la capsule mesure 0,22 de haut
-    // la tête posée au bout du buste, un peu au-dessus (le regard vers la route devant), reliée par le cou
-    const head = this.pose.head;
+    const from = vec(...hip), to = vec(...shoulder);
+    aim(this.torso, from, to);
+    this.torso.scale.y = from.distanceTo(to) / 0.134; // la longueur du buste dessiné, des hanches aux épaules
+    // la tête au bout du buste, un peu au-dessus, le regard vers la route devant
     this.head.position.set(shoulder[0] + head[0], shoulder[1] + head[1], 0);
-    this.head.rotation.z = -0.25;
-    stretch(this.neck, v(shoulder[0] - 0.01, shoulder[1] - 0.005), v(this.head.position.x - 0.01, this.head.position.y - 0.02), 0.9);
-    this.arms.forEach((arm, i) => {
-      const z = i ? 0.04 : -0.04;
-      stretch(arm, v(shoulder[0], shoulder[1] - 0.01, z), v(HANDS[0], HANDS[1], z * 1.2), 0.85);
-    });
-    for (const leg of this.legs) {
-      const angle = this.crank + (leg.side > 0 ? 0 : Math.PI);
-      const foot = [BB[0] + Math.cos(angle) * CRANK, BB[1] + Math.sin(angle) * CRANK];
-      const kn = knee(hip, foot), z = leg.side * 0.038;
-      stretch(leg.thigh, v(hip[0], hip[1], z), v(kn[0], kn[1], z), 1.1);
-      stretch(leg.shin, v(kn[0], kn[1], z), v(foot[0], foot[1], z * 1.15), 0.85);
-      leg.joint.position.set(kn[0], kn[1], z);
+    this.head.rotation.z = -0.12;
+    for (const { side, upper, fore } of this.arms) {
+      const top = vec(shoulder[0] - 0.006, shoulder[1] - 0.012, side * SHOULDER_Z * (this.sprinter ? 1.14 : 1));
+      const hand = vec(hands[0], hands[1], side * HAND_Z), elbow = elbowOf(top, hand, side);
+      aim(upper, top, elbow);
+      aim(fore, elbow, hand);
+    }
+    for (const { side, thigh, shin, shoe } of this.legs) {
+      const angle = this.crank + (side > 0 ? 0 : Math.PI);
+      const pedal = [BB[0] + Math.cos(angle) * CRANK, BB[1] + Math.sin(angle) * CRANK];
+      const ankle = [pedal[0] + ANKLE[0], pedal[1] + ANKLE[1]], kn = knee(hip, ankle);
+      const mid = vec(kn[0], kn[1], side * (HIP_Z + 0.007));
+      aim(thigh, vec(hip[0], hip[1], side * HIP_Z), mid);
+      aim(shin, mid, vec(ankle[0], ankle[1], side * FOOT_Z));
+      shoe.position.set(pedal[0], pedal[1], side * FOOT_Z);
     }
   }
 
@@ -1014,7 +1246,6 @@ class WeatherView {
     this.colors = colors;
     this.group = new THREE.Group();
     this.items = [];
-    this.grass = new THREE.Color(colors.grass);
     const fx = colors.effects;
     zones.forEach((zone, k) => {
       const start = zone.start, end = Math.min(zone.end, road.squares.length);
@@ -1112,12 +1343,12 @@ class WeatherView {
     const g = new THREE.BufferGeometry();
     const n = count * (GUST_POINTS - 1) * 2;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 4), 4)); // la 4e valeur : l'opacité
     const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true,
                                                                           opacity: 0.9, depthWrite: false }));
     lines.frustumCulled = false;
     this.group.add(lines);
-    const wind = new THREE.Color(color), c = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    const c = new THREE.Color(color), a = new THREE.Vector3(), b = new THREE.Vector3();
     const streaks = Array.from({ length: count }, (_, d) => ({
       phase: rnd(d * 31), speed: 0.28 + rnd(d * 37) * 0.22, h: 0.12 + rnd(d * 41) * 0.75,
       lane: rnd(d * 43), wob: rnd(d * 47) * 6, len: 0.8 + rnd(d * 53) * 0.9 }));
@@ -1133,10 +1364,8 @@ class WeatherView {
           }
           pos.setXYZ(v, a.x, a.y, a.z);
           pos.setXYZ(v + 1, b.x, b.y, b.z);
-          c.copy(this.grass).lerp(wind, glow * (k / (GUST_POINTS - 1)));
-          col.setXYZ(v, c.r, c.g, c.b);
-          c.copy(this.grass).lerp(wind, glow * ((k + 1) / (GUST_POINTS - 1)));
-          col.setXYZ(v + 1, c.r, c.g, c.b);
+          col.setXYZW(v, c.r, c.g, c.b, glow * (k / (GUST_POINTS - 1)));
+          col.setXYZW(v + 1, c.r, c.g, c.b, glow * ((k + 1) / (GUST_POINTS - 1)));
           v += 2;
         }
       }
@@ -1298,8 +1527,8 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   let move = null; // changement de cadrage en cours : {from, to, start}
   let follow = ""; // "" (tout le parcours), "peloton" ou "tete"
   let lastFollowKey = "";
-  let handled = false;
-  let lastDraw = 0; // le joueur a bougé la caméra lui-même (souris, ＋/－, ⟲ ⟳)
+  let handled = false; // le joueur a bougé la caméra lui-même (souris, ＋/－, ⟲ ⟳)
+  let lastDraw = 0;
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -1316,64 +1545,65 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   }
   new ResizeObserver(resize).observe(container);
 
-  // retire un groupe de la scène, et de la page ses étiquettes (CSS2DRenderer ne les enlève pas tout seul)
+  // retire un groupe de la scène, sa mémoire graphique, et de la page ses étiquettes (CSS2DRenderer ne les enlève pas tout seul)
   function drop(group) {
     scene.remove(group);
     group.traverse((o) => { if (o.isCSS2DObject) o.element.remove(); });
+    dispose(group);
   }
 
   function setScene(data, id) {
     if (id === sceneId) return;
     sceneId = id;
     if (roadGroup) drop(roadGroup);
-    if (ground) scene.remove(ground);
+    if (ground) drop(ground);
     for (const r of riders.values()) drop(r.group);
     riders.clear();
-    if (weather) scene.remove(weather.group);
+    if (weather) drop(weather.group);
     weather = null; weatherKey = "";
     road = new Road(data);
     roadGroup = road.build();
     scene.add(roadGroup);
     // numéros de case (tous les 5) et l'arrivée
     for (let s = 0; s < data.n; s += NUMBER_EVERY) addTag(String(s), s, -1.1, "num3d");
-    addTag("ARRIVÉE", data.n, 1, "finish3d", 0.7);
+    addTag("ARRIVÉE", data.n, 1, "finish3d", road.finish ? ARCH_HEIGHT + 0.75 : 0.7);
     addTag("DÉPART", data.start, 1, "finish3d", 0.7);
     const box = road.bounds(), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const plain = grassTexture().clone(); // la plaine, au-delà du talus : la même pelouse
     plain.repeat.set((size.x + 120) / GRASS_TILE, (size.z + 120) / GRASS_TILE);
     plain.needsUpdate = true;
     ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x + 120, size.z + 120),
-                            new THREE.MeshLambertMaterial({ color: TERRAIN_GREEN, map: plain }));
+                            new THREE.MeshLambertMaterial({ color: greensOf(road.place).low, map: plain }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(center.x, road.terrain.low - 0.01, center.z);
     ground.receiveShadow = true;
     ground.visible = !(road.place && road.place.coast); // une île : la mer à la place de la plaine
     scene.add(ground);
     const reach = Math.max(size.x, size.z) / 2 + 4;
-    light(road.place && road.place.def.ambiance, center, reach);
+    light((road.place && road.place.def.ambiance) || DAY, center, reach);
     lastFollowKey = "";
     handled = false;
     frameView(follow, [], true);
   }
 
-  // la lumière du jour, ou l'ambiance d'un lieu (lieux.js : un coucher de soleil…) : ciel, soleil, brume
+  // la lumière du plein jour, ou l'ambiance d'un lieu (lieux.js : un coucher de soleil…) : ciel, soleil, brume
   function light(mood, center, reach) {
-    const dir = mood ? mood.sunDir : [-0.6, 1.6, 0.8]; // d'où vient le soleil (en portées du parcours)
+    const dir = mood.sunDir; // d'où vient le soleil (en portées du parcours)
     sunLight.position.set(center.x + dir[0] * reach, dir[1] * reach, center.z + dir[2] * reach);
     sunLight.target.position.copy(center);
-    sunLight.color.set(mood ? mood.sun : 0xffffff);
-    sunLight.intensity = mood ? mood.sunIntensity : 1.8;
+    sunLight.color.set(mood.sun);
+    sunLight.intensity = mood.sunIntensity;
     const far = Math.hypot(...dir) * reach * 2.5;
     Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far });
     sunLight.shadow.camera.updateProjectionMatrix();
-    hemi.color.set(mood ? mood.hemiSky : 0xdfe9ff);
-    hemi.groundColor.set(mood ? mood.hemiGround : 0x2a4a35);
-    hemi.intensity = mood ? mood.hemi : 1.6;
+    hemi.color.set(mood.hemiSky);
+    hemi.groundColor.set(mood.hemiGround);
+    hemi.intensity = mood.hemi;
     if (scene.background && scene.background.isTexture) scene.background.dispose();
-    scene.background = mood ? skyTexture(mood.sky) : new THREE.Color(SKY);
-    scene.fog = new THREE.Fog(mood ? mood.fog : SKY, reach * 4, reach * 9);
+    scene.background = skyTexture(mood.sky);
+    scene.fog = new THREE.Fog(mood.fog, reach * 4, reach * 9);
     if (sunDisc) { scene.remove(sunDisc); sunDisc.material.map.dispose(); sunDisc.material.dispose(); sunDisc = null; }
-    if (mood) { // le disque du soleil, très loin dans sa direction (hors de la brume)
+    if (mood.sunDisc) { // le disque du soleil, très loin dans sa direction (hors de la brume)
       const d = new THREE.Vector3(...dir).normalize();
       sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(mood.sunDisc), fog: false, depthWrite: false }));
       sunDisc.position.set(center.x + d.x * 300, d.y * 300, center.z + d.z * 300);
@@ -1512,7 +1742,7 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     }
     const key = JSON.stringify(zones);
     if (key !== weatherKey) {
-      if (weather) scene.remove(weather.group);
+      if (weather) drop(weather.group);
       weather = zones.length ? new WeatherView(road, zones, colors) : null;
       if (weather) scene.add(weather.group);
       weatherKey = key;

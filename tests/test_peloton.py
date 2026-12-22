@@ -272,3 +272,8 @@ def test_every_peloton_stage_can_be_drawn():
         texts = {p[3] for p in map_primitives(g) if p[0] == "text"}
         assert "ÉCHAPPÉE" in texts, stage.name
         assert plan_preview_primitives(stage.tiles, 600, 470) and profile_primitives(track, 1000, 100, riders=g.riders)
+
+
+def test_a_third_lane_keeps_the_extra_cards_of_a_long_track():
+    track = Track("." * 20, extra_series=2).with_lanes([3] * 5)
+    assert track.lanes(0) == 3 and track.extra_series == 2

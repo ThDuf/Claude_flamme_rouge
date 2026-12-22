@@ -1,12 +1,14 @@
+import gzip
 import json
 import threading
+import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
 
 from flamme_rouge.controller import CHOOSE, FINISHED
-from online.rooms import OnlineError
+from online.rooms import MAX_ROOMS, ROOM_GONE_SECONDS, OnlineError
 from online.server import Api, make_handler
 
 
@@ -264,8 +266,23 @@ def test_http_server_serves_the_page_and_the_api():
         for path in ("three.module.min.js", "addons/controls/OrbitControls.js", "addons/renderers/CSS2DRenderer.js"):
             with urllib.request.urlopen(f"{base}/vendor/three-0.170.0/{path}") as res:
                 assert "javascript" in res.headers["Content-Type"] and "immutable" in res.headers["Cache-Control"]
+        # les fichiers du jeu : revérifiés à chaque visite (jamais une ancienne version), sans retélécharger s'ils
+        # n'ont pas changé
         with urllib.request.urlopen(base + "/app.js") as res:
-            assert res.headers["Cache-Control"] == "no-store"
+            plain, etag = res.read(), res.headers["ETag"]
+            assert res.headers["Cache-Control"] == "no-cache" and res.headers["Content-Encoding"] is None
+        with pytest.raises(urllib.error.HTTPError) as same:
+            urllib.request.urlopen(urllib.request.Request(base + "/app.js", headers={"If-None-Match": etag}))
+        assert same.value.code == 304
+        for path, whole in (("/app.js", plain), (f"/api/state?code={created['code']}&token={created['token']}", None)):
+            with urllib.request.urlopen(urllib.request.Request(base + path, headers={"Accept-Encoding": "gzip"})) as res:
+                packed = res.read()
+                assert res.headers["Content-Encoding"] == "gzip" and int(res.headers["Content-Length"]) == len(packed)
+            data = gzip.decompress(packed)
+            assert len(packed) < len(data) / 2 and (whole is None or data == whole)
+        refused = urllib.request.Request(base + "/app.js", headers={"Accept-Encoding": "gzip;q=0"})
+        with urllib.request.urlopen(refused) as res:
+            assert res.headers["Content-Encoding"] is None
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -601,3 +618,18 @@ def test_chat_reaches_everyone_without_resending_the_race():
         call(api, "/api/chat", code=code, token=bob, text="x" * 500)
     chat = call(api, "/api/state", "GET", code=code, token=alice, chat=0)["chat"]
     assert len(chat) == 100 and chat[-1]["id"] == 131 and len(chat[-1]["text"]) == 200
+
+
+def test_a_full_server_forgets_the_room_nobody_looks_at_anymore():
+    api = Api()
+    rooms = [call(api, "/api/create", name="Alice") for _ in range(MAX_ROOMS)]
+    with pytest.raises(OnlineError):  # des salons tout récents : aucun ne disparaît
+        call(api, "/api/create", name="Bob")
+    for i, r in enumerate(rooms):
+        api.lobby.rooms[r["code"]].seen = time.monotonic() - ROOM_GONE_SECONDS - 60 - i
+    oldest, second = rooms[-1], rooms[-2]
+    version = api.lobby.rooms[oldest["code"]].version
+    call(api, "/api/state", "GET", **oldest, since=version)  # une page ouverte garde son salon, même sans rien faire
+    call(api, "/api/create", name="Bob")
+    assert oldest["code"] in api.lobby.rooms and second["code"] not in api.lobby.rooms
+    assert len(api.lobby.rooms) == MAX_ROOMS
