@@ -9,6 +9,8 @@ n'est renvoyé si rien n'a changé). Voir docs/en_ligne.md.
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import html
 import json
 import mimetypes
@@ -55,6 +57,8 @@ THREE_DIR = "vendor/three-0.170.0"
 STATIC_FILES.update({f"/{THREE_DIR}/{name}": f"{THREE_DIR}/{name}" for name in (
     "three.module.min.js", "addons/controls/OrbitControls.js", "addons/renderers/CSS2DRenderer.js", "LICENSE.txt")})
 MAX_BODY = 16 * 1024
+GZIP_MIN = 1400  # en dessous (un paquet réseau), compresser ne fait rien gagner
+SOCKET_TIMEOUT = 30  # secondes : une connexion muette ne garde pas un fil d'exécution pour toujours
 DEFAULT_PORT = 8770
 
 
@@ -105,6 +109,7 @@ class Api:
             else:
                 player = room.player(str(body.get("token") or query.get("token") or ""))
             if method == "GET" and path == "/api/state":
+                room.seen = time.monotonic()
                 since = int(query.get("since") or 0)
                 camera = str(query.get("camera") or "")
                 view = parse_view(query.get("view"))
@@ -211,7 +216,7 @@ def stats_page(api: Api) -> str:
             phase = "arrivée"
         else:
             phase = "en course"
-        names = ", ".join(p.name + (" (hôte)" if p.token == room.host else "") for p in room.players.values())
+        names = ", ".join(p.name + (" (hôte)" if p.token == room.host else "") for p in list(room.players.values()))
         idle = int((time.monotonic() - room.touched) // 60)
         rooms.append(f"<tr><td>{esc(room.code)}</td><td>{esc(room.choice().label)}</td><td>{phase}</td>"
                      f"<td>{esc(names)}</td><td>il y a {idle} min</td></tr>")
@@ -233,32 +238,96 @@ white-space:nowrap}}th{{color:#94a3b8;font-weight:600}}.muted{{color:#94a3b8}}</
 <tr>{"".join(f"<th>{c}</th>" for c in columns)}</tr>{events}</table></div></body></html>"""
 
 
+class StaticFiles:
+    """Les fichiers du site, gardés en mémoire avec leur version compressée et leur empreinte ; relus si le fichier a
+    changé sur le disque (on modifie le site pendant que le serveur tourne)."""
+
+    def __init__(self) -> None:
+        self._files: dict = {}  # nom -> (date et taille du fichier, contenu, contenu compressé ou None, empreinte)
+
+    def get(self, name: str, content_type: str) -> tuple[bytes, Optional[bytes], str]:
+        path = os.path.join(STATIC_DIR, name)
+        info = os.stat(path)
+        stamp = (info.st_mtime_ns, info.st_size)
+        known = self._files.get(name)
+        if known is None or known[0] != stamp:
+            with open(path, "rb") as handle:
+                data = handle.read()
+            packed = gzip.compress(data, 9) if not content_type.startswith("image/") else None
+            # W/ : la même empreinte pour la version compressée et l'autre
+            known = (stamp, data, packed, f'W/"{hashlib.sha256(data).hexdigest()[:16]}"')
+            self._files[name] = known
+        return known[1:]
+
+
 def make_handler(api: Api):
+    files = StaticFiles()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "FlammeRouge/1.0"
+        timeout = SOCKET_TIMEOUT
 
         def log_message(self, fmt, *args):  # journal discret : seulement les erreurs
             pass
 
-        def _send(self, status: int, data: bytes, content_type: str, cache: bool = False) -> None:
+        def _gzip_ok(self) -> bool:
+            """Le navigateur accepte-t-il une réponse compressée ?"""
+            for item in (self.headers.get("Accept-Encoding") or "").lower().split(","):
+                name, _, options = item.partition(";")
+                if name.strip() == "gzip":
+                    return options.replace(" ", "") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
+            return False
+
+        def _send(self, status: int, data: bytes, content_type: str, cache: str = "no-store", packed: bool = False,
+                  etag: str = "") -> None:
+            """`packed` : `data` est déjà compressé (gzip)."""
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable" if cache else "no-store")
+            self.send_header("Cache-Control", cache)
+            self.send_header("Vary", "Accept-Encoding")
+            if packed:
+                self.send_header("Content-Encoding", "gzip")
+            if etag:
+                self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 
         def _json(self, status: int, payload: dict) -> None:
-            self._send(status, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-                       "application/json; charset=utf-8")
+            data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            packed = len(data) > GZIP_MIN and self._gzip_ok()
+            self._send(status, gzip.compress(data, 5) if packed else data, "application/json; charset=utf-8",
+                       packed=packed)
+
+        def _static(self, name: str) -> None:
+            """Un fichier du site. Three.js (numéro de version dans son adresse) reste en cache ; pour les autres, le
+            navigateur demande à chaque fois s'ils ont changé (« 304 » : rien à retélécharger)."""
+            kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            data, packed, etag = files.get(name, kind)
+            cache = "public, max-age=31536000, immutable" if name.startswith(THREE_DIR) else "no-cache"
+            if etag in (self.headers.get("If-None-Match") or ""):
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache)
+                self.send_header("Vary", "Accept-Encoding")
+                self.end_headers()
+                return
+            use = packed is not None and self._gzip_ok()
+            text = kind.startswith("text/") or kind.endswith("javascript")
+            self._send(200, packed if use else data, kind + ("; charset=utf-8" if text else ""), cache, use, etag)
 
         def _api(self, method: str) -> None:
             url = urlparse(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             body = {}
             if method == "POST":
-                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = -1
+                if length < 0:
+                    return self._json(400, {"error": "Requête illisible."})
                 if length > MAX_BODY:
                     return self._json(413, {"error": "Requête trop grosse."})
                 try:
@@ -295,11 +364,7 @@ def make_handler(api: Api):
             name = STATIC_FILES.get(path)
             if name is None:
                 return self._send(404, b"Introuvable", "text/plain; charset=utf-8")
-            with open(os.path.join(STATIC_DIR, name), "rb") as handle:
-                data = handle.read()
-            kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
-            self._send(200, data, kind + ("; charset=utf-8" if kind.startswith("text/") or kind.endswith("javascript") else ""),
-                       cache=name.startswith(THREE_DIR))
+            self._static(name)
 
         def do_POST(self) -> None:  # noqa: N802
             if urlparse(self.path).path.startswith("/api/"):

@@ -112,7 +112,7 @@ class Track:
 
     def with_lanes(self, lanes: Sequence[int]) -> "Track":
         """Copie du parcours avec d'autres nombres de files (le reste est identique)."""
-        return Track(self.layout, self.angles, self.start, self.straights, lanes, self.surfaces)
+        return Track(self.layout, self.angles, self.start, self.straights, lanes, self.surfaces, self.extra_series)
 
     def __len__(self) -> int:
         return len(self.layout)
