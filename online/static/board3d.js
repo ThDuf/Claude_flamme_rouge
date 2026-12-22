@@ -55,10 +55,10 @@ const RACE_VIEW_AHEAD = 5; // vue course : les 5 prochaines cases devant le prem
 const MOVE_TIME = 0.6; // durée d'un changement de cadrage, en secondes
 const FIT_MARGIN = 0.92; // vue d'ensemble : le parcours occupe 92 % du cadre
 const RIDER_SCALE = 2.2; // les coureurs plus grands que nature : un vélo fait à peu près la longueur d'une case
-const DUST_BITS = 40;
+const DUST_BITS = 40; // grains du nuage de poussière d'une chute
 const SWEAT_DROPS = 6; // gouttes de sueur d'un coureur en montée
 const SWEAT = "#bfe3ff";
-const TIRED = "#ef4444"; // phase de fatigue : le maillot vire au rouge, un halo rouge pulse autour du coureur // grains du nuage de poussière d'une chute
+const TIRED = "#ef4444"; // phase de fatigue : le maillot vire au rouge, un halo rouge pulse autour du coureur
 
 const lerp = (a, b, f) => a + (b - a) * f;
 const rnd = (seed) => { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -66,6 +66,39 @@ const lerp2 = (p, q, f) => [lerp(p[0], q[0], f), lerp(p[1], q[1], f)];
 
 function shade(hex, f) {
   return new THREE.Color(hex).multiplyScalar(f);
+}
+
+// libère la mémoire de la carte graphique prise par un groupe qu'on retire de la scène (Three.js ne le fait pas
+// tout seul) ; les pièces communes à tous les coureurs (`shared`) restent
+function dispose(group) {
+  group.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      if (!m || m.userData.shared) continue;
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
+    if (o.isInstancedMesh) o.dispose();
+  });
+}
+
+// une seule géométrie à partir de plusieurs pièces de couleur unie : [géométrie, matrice, couleur]. La carte
+// graphique dessine alors le tout en une fois au lieu d'une fois par pièce.
+function mergeParts(list) {
+  const position = [], normal = [], color = [];
+  for (const [geometry, matrix, paint] of list) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    const c = new THREE.Color(paint);
+    for (const v of g.attributes.position.array) position.push(v);
+    for (const v of g.attributes.normal.array) normal.push(v);
+    for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  return out;
 }
 
 // ------------------------------------------------------------------ le terrain
@@ -486,7 +519,7 @@ class Road {
 
   build() {
     const group = new THREE.Group();
-    const top = [], topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
+    const topColors = [], walls = [], wallColors = [], edges = [], lanes = [], cross = [];
     this.place = placeFor(this.data.name); // un parcours au décor à lui (lieux.js), sinon null
     this.terrain = new Terrain(this);
     group.add(this.terrain.mesh());
@@ -533,8 +566,6 @@ class Road {
       }
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m), h1 = this.heightAt(s, k + 1, m);
-        const l0 = v(...left[k], h0), r0 = v(...right[k], h0), l1 = v(...left[k + 1], h1), r1 = v(...right[k + 1], h1);
-        top.push(...r0, ...l0, ...l1, ...r0, ...l1, ...r1);
         for (let t = 0; t < 6; t++) topColors.push(fill.r, fill.g, fill.b);
         wallQuad(left[k], h0, left[k + 1], h1, wall);
         wallQuad(right[k], h0, right[k + 1], h1, wall);
@@ -551,16 +582,16 @@ class Road {
       const h = this.heightAt(s, 0, m) + LINE_LIFT;
       cross.push(...v(...left[0], h), ...v(...right[0], h));
     });
-    const mesh = (positions, colors) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const mesh = (g, colors) => {
       g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-      g.computeVertexNormals();
       const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
       m.receiveShadow = true;
       return m;
     };
-    group.add(mesh(top, topColors), mesh(walls, wallColors));
+    const sides = new THREE.BufferGeometry();
+    sides.setAttribute("position", new THREE.Float32BufferAttribute(walls, 3));
+    sides.computeVertexNormals();
+    group.add(mesh(this.topGeometry(0, this.squares.length, 0), topColors), mesh(sides, wallColors));
     const lines = (positions, color) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -585,21 +616,33 @@ class Road {
     return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ ...(texture ? { map: texture } : { color: "#ffffff" }), side: THREE.DoubleSide }));
   }
 
-  // le dessus de la route des cases start à end − 1, soulevé de `lift` (route mouillée)
+  // la perpendiculaire à la chaussée au point `k` d'un bord de la case s, d'après la pente de la route : la même des
+  // deux côtés d'un trait, donc une lumière continue (calculée triangle par triangle, elle strie les virages en pente)
+  normalAt(s, k, m, left, right) {
+    const u = s + (m > 1 ? k / (m - 1) : 0), e = 0.05;
+    const slope = ((this.altitude(u + e) - this.altitude(u - e)) * this.lift) / (2 * e);
+    const ax = right[0] - left[0], ay = right[1] - left[1], w = Math.hypot(ax, ay) || 1;
+    const n = Math.hypot(slope, 1); // vers l'avant : (−ay, ax) dans le repère de la carte
+    return [(slope * ay) / w / n, 1 / n, (slope * ax) / w / n];
+  }
+
+  // le dessus de la route des cases start à end − 1, soulevé de `lift` (la chaussée, la route mouillée)
   topGeometry(start, end, lift) {
-    const top = [];
+    const top = [], normals = [];
     for (let s = start; s < end; s++) {
       const { left, right } = this.paths(s), m = left.length;
       for (let k = 0; k < m - 1; k++) {
         const h0 = this.heightAt(s, k, m) + lift, h1 = this.heightAt(s, k + 1, m) + lift;
         const r0 = [right[k][0], h0, -right[k][1]], l0 = [left[k][0], h0, -left[k][1]];
         const r1 = [right[k + 1][0], h1, -right[k + 1][1]], l1 = [left[k + 1][0], h1, -left[k + 1][1]];
-        top.push(...r0, ...l0, ...l1, ...r0, ...l1, ...r1);
+        top.push(...r0, ...l1, ...l0, ...r0, ...r1, ...l1); // tournés vers le ciel
+        const n0 = this.normalAt(s, k, m, left[k], right[k]), n1 = this.normalAt(s, k + 1, m, left[k + 1], right[k + 1]);
+        normals.push(...n0, ...n1, ...n0, ...n0, ...n1, ...n1);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(top, 3));
-    g.computeVertexNormals();
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     return g;
   }
 
@@ -691,6 +734,35 @@ function stretch(mesh, a, b, width = 1) {
   mesh.quaternion.setFromUnitVectors(Y_AXIS, dir.normalize());
 }
 
+// les pièces d'un vélo qui ne bougent pas l'une par rapport à l'autre, fusionnées une fois pour tous les coureurs :
+// la roue et ses rayons, le cadre avec la selle et le guidon, le pédalier, la tête avec ses lunettes
+const PAINTED = new THREE.MeshLambertMaterial({ vertexColors: true });
+PAINTED.userData.shared = true;
+const bikeParts = (() => {
+  const at = (x, y, z, turn = 0) => new THREE.Matrix4().makeRotationZ(turn).setPosition(x, y, z);
+  const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+  const tube = (a, b) => {
+    const o = new THREE.Object3D();
+    stretch(o, a, b);
+    o.updateMatrix();
+    return [parts.tube, o.matrix, FRAME];
+  };
+  return {
+    wheel: mergeParts([[parts.wheel, null, WHEEL],
+                       ...[0, Math.PI / 3, (2 * Math.PI) / 3].map((a) => [parts.spoke, at(0, 0, 0, a), FRAME])]),
+    frame: mergeParts([
+      tube(v(-0.12, 0.097), v(0, 0.1)), tube(v(0, 0.1), v(-0.035, 0.235)), tube(v(-0.035, 0.215), v(0.095, 0.215)),
+      tube(v(0, 0.1), v(0.095, 0.215)), tube(v(0.095, 0.215), v(0.12, 0.097)), tube(v(0.095, 0.215), v(0.11, 0.24)),
+      tube(v(-0.12, 0.097), v(-0.035, 0.215)),
+      tube(v(0.115, 0.24, -0.05), v(0.115, 0.24, 0.05)), // le guidon
+      [parts.saddle, at(-0.035, 0.232, 0), WHEEL]]), // en haut de la tige de selle
+    cranks: mergeParts([1, -1].flatMap((side) => [ // les deux manivelles, à l'opposé l'une de l'autre
+      [parts.crank, at((side * CRANK) / 2, 0, side * 0.03), FRAME], [parts.pedal, at(side * CRANK, 0, side * 0.045), WHEEL]])),
+    head: mergeParts([[parts.head, null, SKIN], [parts.glasses, at(0.036, 0.004, 0), WHEEL]]),
+  };
+})();
+for (const g of [...Object.values(parts), ...Object.values(bikeParts)]) g.userData.shared = true;
+
 // le genou : à distance THIGH de la hanche et SHIN du pied, toujours vers l'avant
 function knee(hip, foot) {
   const dx = foot[0] - hip[0], dy = foot[1] - hip[1];
@@ -707,7 +779,7 @@ class RiderView {
     this.base = this.sprinter ? POSES.sprinteur : POSES.rouleur;
     this.pose = { hip: [...this.base.hip], shoulder: [...this.base.shoulder], head: [...this.base.head] };
     const lambert = (color) => new THREE.MeshLambertMaterial({ color });
-    const team = lambert(fill), skin = lambert(SKIN), dark = lambert(WHEEL), metal = lambert(FRAME);
+    const team = lambert(fill), skin = lambert(SKIN);
     const shorts = lambert(SHORTS);
     this.teamMat = team;
     this.teamColor = fill.clone();
@@ -722,59 +794,25 @@ class RiderView {
     this.body = new THREE.Group();
     this.model.add(this.bike, this.body);
 
-    // le vélo : deux roues à rayons, le cadre, le guidon, le pédalier
+    // le vélo : deux roues, le cadre (selle et guidon compris), le pédalier
     this.wheels = [-0.12, 0.12].map((x) => {
-      const w = new THREE.Group();
+      const w = new THREE.Mesh(bikeParts.wheel, PAINTED);
       w.position.set(x, WHEEL_R + 0.012, 0);
-      w.add(new THREE.Mesh(parts.wheel, dark));
-      for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
-        const s = new THREE.Mesh(parts.spoke, metal);
-        s.rotation.z = a;
-        w.add(s);
-      }
-      this.bike.add(w);
       return w;
     });
-    const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-    const tubes = [[v(-0.12, 0.097), v(0, 0.1)], [v(0, 0.1), v(-0.035, 0.235)], [v(-0.035, 0.215), v(0.095, 0.215)],
-                   [v(0, 0.1), v(0.095, 0.215)], [v(0.095, 0.215), v(0.12, 0.097)], [v(0.095, 0.215), v(0.11, 0.24)],
-                   [v(-0.12, 0.097), v(-0.035, 0.215)]];
-    for (const [a, b] of tubes) {
-      const t = new THREE.Mesh(parts.tube, metal);
-      stretch(t, a, b);
-      this.bike.add(t);
-    }
-    const saddle = new THREE.Mesh(parts.saddle, dark); // en haut de la tige de selle
-    saddle.position.set(-0.035, 0.232, 0);
-    this.bike.add(saddle);
-    const bar = new THREE.Mesh(parts.tube, metal);
-    stretch(bar, v(0.115, 0.24, -0.05), v(0.115, 0.24, 0.05));
-    this.bike.add(bar);
-    this.crankSet = new THREE.Group();
+    this.crankSet = new THREE.Mesh(bikeParts.cranks, PAINTED);
     this.crankSet.position.set(BB[0], BB[1], 0);
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Group();
-      arm.rotation.z = side > 0 ? 0 : Math.PI;
-      const c = new THREE.Mesh(parts.crank, metal);
-      c.position.set(CRANK / 2, 0, side * 0.03);
-      const p = new THREE.Mesh(parts.pedal, dark);
-      p.position.set(CRANK, 0, side * 0.045);
-      arm.add(c, p);
-      this.crankSet.add(arm);
-    }
-    this.bike.add(this.crankSet);
+    this.bike.add(...this.wheels, new THREE.Mesh(bikeParts.frame, PAINTED), this.crankSet);
 
     // le coureur : buste, tête, casque, lunettes, bras, jambes
     this.torso = new THREE.Mesh(parts.torso, team);
     this.torso.userData.width = this.sprinter ? 1.18 : 1;
     this.head = new THREE.Group();
-    this.head.add(new THREE.Mesh(parts.head, skin));
+    this.head.add(new THREE.Mesh(bikeParts.head, PAINTED));
     const helmet = new THREE.Mesh(parts.helmet, team);
     helmet.position.y = 0.004;
     helmet.scale.set(1.08, 0.85, 0.92);
-    const glasses = new THREE.Mesh(parts.glasses, dark);
-    glasses.position.set(0.036, 0.004, 0);
-    this.head.add(helmet, glasses);
+    this.head.add(helmet);
     this.neck = new THREE.Mesh(parts.limb, skin);
     this.body.add(this.torso, this.head, this.neck);
     this.arms = [-1, 1].map(() => { const m = new THREE.Mesh(parts.limb, team); this.body.add(m); return m; });
@@ -860,7 +898,6 @@ class RiderView {
     this.last = (this.last || new THREE.Vector3()).copy(this.group.position);
     const moving = moved > 1e-4 && !crashed;
     const square = road.squares[Math.min(Math.max(Math.round(p), 0), road.squares.length - 1)];
-    // en danseuse dans les montées, même à l'arrêt (on voit qui grimpe) ; recroquevillé en descente quand il roule
     // en danseuse dans les montées, écrasé sur le guidon dans les descentes, même à l'arrêt (on voit le relief)
     const target = square.kind === "A" ? POSES.danseuse : square.kind === "D" ? POSES.descente : this.base;
     const k = Math.min(1, dt * 6); // la posture change en douceur
@@ -886,7 +923,8 @@ class RiderView {
     this.ring.visible = current || crashed;
     this.ring.material.color.set(crashed ? CRASH_MARK : CURRENT_RING);
     this.tag.classList.toggle("crashed", crashed);
-    this.wake.material.opacity = wake ? 0.16 + 0.08 * Math.sin(t * 8) : 0;
+    this.wake.visible = !!wake;
+    this.wake.material.opacity = 0.16 + 0.08 * Math.sin(t * 8);
     this.speed.visible = !!draft;
     if (draft) this.speedLines(t);
     this.tire(!!tired, t);
@@ -1298,8 +1336,8 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   let move = null; // changement de cadrage en cours : {from, to, start}
   let follow = ""; // "" (tout le parcours), "peloton" ou "tete"
   let lastFollowKey = "";
-  let handled = false;
-  let lastDraw = 0; // le joueur a bougé la caméra lui-même (souris, ＋/－, ⟲ ⟳)
+  let handled = false; // le joueur a bougé la caméra lui-même (souris, ＋/－, ⟲ ⟳)
+  let lastDraw = 0;
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -1316,20 +1354,21 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   }
   new ResizeObserver(resize).observe(container);
 
-  // retire un groupe de la scène, et de la page ses étiquettes (CSS2DRenderer ne les enlève pas tout seul)
+  // retire un groupe de la scène, sa mémoire graphique, et de la page ses étiquettes (CSS2DRenderer ne les enlève pas tout seul)
   function drop(group) {
     scene.remove(group);
     group.traverse((o) => { if (o.isCSS2DObject) o.element.remove(); });
+    dispose(group);
   }
 
   function setScene(data, id) {
     if (id === sceneId) return;
     sceneId = id;
     if (roadGroup) drop(roadGroup);
-    if (ground) scene.remove(ground);
+    if (ground) drop(ground);
     for (const r of riders.values()) drop(r.group);
     riders.clear();
-    if (weather) scene.remove(weather.group);
+    if (weather) drop(weather.group);
     weather = null; weatherKey = "";
     road = new Road(data);
     roadGroup = road.build();
@@ -1512,7 +1551,7 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     }
     const key = JSON.stringify(zones);
     if (key !== weatherKey) {
-      if (weather) scene.remove(weather.group);
+      if (weather) drop(weather.group);
       weather = zones.length ? new WeatherView(road, zones, colors) : null;
       if (weather) scene.add(weather.group);
       weatherKey = key;
