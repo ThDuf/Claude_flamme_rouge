@@ -13,6 +13,13 @@ import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer
 import { placeFor } from "./lieux.js";
 
 const SKY = 0x16233a;
+// le plein jour, pour tous les parcours sans ambiance à eux (mêmes champs que `ambiance` dans lieux.js)
+const DAY = {
+  sky: [[0, "#3f8fd6"], [0.55, "#8cc4ec"], [1, "#d6ecf7"]], fog: "#b9d9ea",
+  sun: "#fff4dc", sunIntensity: 2.6, sunDir: [-0.7, 1.5, 0.8], hemiSky: "#dcefff", hemiGround: "#5d7a45", hemi: 1.9,
+};
+const FLAME_BEFORE = 10; // l'arche de la flamme rouge, à 10 cases de l'arrivée (un décor : aucun effet sur le jeu)
+const ARCH_HEIGHT = 1.75, ARCH_BANNER = 0.42; // au-dessus des coureurs et de leur étiquette
 const ROAD_EDGE = "#e2e8f0", LANE_LINE = "#64748b", SQUARE_LINE = "#2a3444";
 const CURRENT_RING = "#fde047", CRASH_MARK = "#ff4d4f";
 const WHEEL = "#1e293b", FRAME = "#cbd5e1", SKIN = "#f1c27d";
@@ -44,7 +51,9 @@ const SUITS = ["#111827", "#1f2937", "#374151", "#1e3a5f", "#4b5563", "#d6d3d1"]
 const TIES = ["#b91c1c", "#1d4ed8", "#a16207", "#be185d", "#15803d", "#111827"];
 const DRESSES = ["#f9a8d4", "#93c5fd", "#fde68a", "#c4b5fd", "#86efac", "#fca5a5", "#5eead4", "#1e3a8a"];
 const HATS = ["#f5f5f4", "#fbcfe8", "#1f2937", "#fde68a"];
-const TERRAIN_GREEN = "#2a6e44", TERRAIN_HIGH = "#3a8050"; // herbe (la texture l'assombrit un peu), plus claire en haut du talus
+// herbe (la texture l'assombrit un peu), plus claire en haut du talus : en plein jour, ou sous l'ambiance d'un lieu
+const GREENS = { day: { low: "#4c8a3a", high: "#6da24a" }, mood: { low: "#2a6e44", high: "#3a8050" } };
+const greensOf = (place) => (place && place.def.ambiance ? GREENS.mood : GREENS.day);
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
 const SLICES = 6; // tranches d'une case droite : la route s'arrondit aux changements de pente
 const LINE_LIFT = 0.006; // les traits flottent juste au-dessus de la route (pas de scintillement)
@@ -209,7 +218,8 @@ class Terrain {
     g.rotateX(-Math.PI / 2); // à plat : x vers la droite, z vers l'avant
     g.translate(this.x0 + ((this.nx - 1) * TERRAIN_STEP) / 2, 0, this.z0 + ((this.nz - 1) * TERRAIN_STEP) / 2);
     const pos = g.attributes.position, top = Math.max(...this.h, 0.5);
-    const colors = new Float32Array(pos.count * 3), low = new THREE.Color(TERRAIN_GREEN), high = new THREE.Color(TERRAIN_HIGH);
+    const colors = new Float32Array(pos.count * 3), greens = greensOf(this.place);
+    const low = new THREE.Color(greens.low), high = new THREE.Color(greens.high);
     const c = new THREE.Color(), rock = new THREE.Color(ROCK), snow = new THREE.Color(SNOW);
     const ramp = (v, a, b) => { const f = Math.min(Math.max((v - a) / (b - a), 0), 1); return f * f * (3 - 2 * f); };
     for (let v = 0; v < pos.count; v++) {
@@ -526,7 +536,7 @@ class Road {
     if (this.place) group.add(this.place.build(this, this.terrain, TERRAIN_STEP)); // avant le décor : ses mariés
     this.decor = new Decor(this);
     group.add(this.decor.group);
-    const cliff = new THREE.Color(CLIFF);
+    const cliff = new THREE.Color(CLIFF), grassy = new THREE.Color(greensOf(this.place).low);
     const v = (x, y, h) => [x, h, -y];
     const n = this.data.n;
     // une paroi sous la chaussée, du bord (p0, ha) au bord (p1, hb) : la bordure fine, plus profonde là où le terrain
@@ -543,11 +553,11 @@ class Road {
       const fa = foot(p0, ha), fb = foot(p1, hb);
       const a = v(...p0, ha), b = v(...p1, hb), a0 = v(...p0, fa), b0 = v(...p1, fb);
       walls.push(...a, ...a0, ...b0, ...a, ...b0, ...b);
-      // la bordure garde la couleur de la route ; une paroi plus haute (une falaise) est en terre
+      // la bordure garde la couleur de la route ; une paroi plus haute est un talus
       const ground = (q) => this.terrain.at(q[0], -q[1]);
       const deep = Math.max(ha - ground(p0), hb - ground(p1)) > ROAD_BORDER * 2;
-      const c = deep ? cliff : wall;
-      for (let t = 0; t < 6; t++) wallColors.push(c.r, c.g, c.b);
+      // en haut la terre, au pied l'herbe (un talus, dans l'ordre des 6 points ci-dessus)
+      for (const c of deep ? [cliff, grassy, grassy, cliff, grassy, cliff] : Array(6).fill(wall)) wallColors.push(c.r, c.g, c.b);
     };
     const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
     const last = this.squares.length - 1;
@@ -600,6 +610,44 @@ class Road {
     group.add(lines(edges, ROAD_EDGE), lines(lanes, LANE_LINE), lines(cross, SQUARE_LINE));
     group.add(this.line(n, checkerTexture(), 0.22));
     group.add(this.line(this.data.start, null, START_DEPTH)); // ligne de départ (case 0 sans grille de départ)
+    if (!this.place) { // la flamme rouge avant l'arrivée, et l'arche de l'arrivée (un lieu a son décor à lui)
+      const flame = this.arch(n - FLAME_BEFORE, "FLAMME ROUGE", "#d81e2c", "#ffffff", true);
+      this.finish = this.arch(n, "ARRIVÉE", "#f8fafc", "#111827");
+      for (const arch of [flame, this.finish]) if (arch) group.add(arch);
+    }
+    return group;
+  }
+
+  // une arche au-dessus de la route, au bord arrière de la case s : deux montants et une banderole lisible des deux
+  // côtés ; `flag` : un fanion rouge pend au milieu. null si un montant tomberait sur une autre route.
+  arch(s, text, color, ink, flag = false) {
+    const sq = this.squares[s];
+    if (!sq) return null;
+    const [l, r] = [sq.left[0], sq.right[0]], road = this.heightAt(s, 0, 2);
+    const w = Math.hypot(l[0] - r[0], l[1] - r[1]), out = 0.3 / w; // les montants, à 0,3 case du bord
+    const feet = [lerp2(l, r, -out), lerp2(r, l, -out)];
+    if (feet.some(([x, y]) => this.terrain.nearAt(x, -y) < 0.12)) return null;
+    const group = new THREE.Group(), span = w + 0.6;
+    group.position.set((l[0] + r[0]) / 2, road, -(l[1] + r[1]) / 2);
+    group.rotation.y = Math.atan2(l[1] - r[1], l[0] - r[0]); // +x : du bord droit au bord gauche
+    const paint = new THREE.MeshLambertMaterial({ color });
+    feet.forEach(([x, y], i) => {
+      const drop = Math.max(road - this.terrain.at(x, -y), 0) + 0.1, h = ARCH_HEIGHT + drop;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, h, 12), paint);
+      post.position.set((i ? -1 : 1) * (span / 2), h / 2 - drop, 0);
+      group.add(post);
+    });
+    const face = new THREE.MeshLambertMaterial({ map: bannerTexture(text, color, ink, (span + 0.14) / ARCH_BANNER) });
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(span + 0.14, ARCH_BANNER, 0.12), [paint, paint, paint, paint, face, face]);
+    banner.position.y = ARCH_HEIGHT + ARCH_BANNER / 2 - 0.05;
+    group.add(banner);
+    if (flag) {
+      const shape = new THREE.Shape([[-0.17, 0], [0.17, 0], [0, -0.36]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const pennant = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+      pennant.position.y = ARCH_HEIGHT - 0.05;
+      group.add(pennant);
+    }
+    group.traverse((o) => { o.castShadow = true; });
     return group;
   }
 
@@ -654,6 +702,25 @@ class Road {
     });
     return box;
   }
+}
+
+// la banderole d'une arche : le texte, aussi grand que la place le permet (`ratio` : largeur / hauteur)
+function bannerTexture(text, color, ink, ratio) {
+  const c = document.createElement("canvas");
+  c.height = 128;
+  c.width = Math.round(128 * ratio);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 84px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(text, c.width / 2, c.height / 2 + 4, c.width * 0.92);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 function checkerTexture() {
@@ -1052,7 +1119,6 @@ class WeatherView {
     this.colors = colors;
     this.group = new THREE.Group();
     this.items = [];
-    this.grass = new THREE.Color(colors.grass);
     const fx = colors.effects;
     zones.forEach((zone, k) => {
       const start = zone.start, end = Math.min(zone.end, road.squares.length);
@@ -1150,12 +1216,12 @@ class WeatherView {
     const g = new THREE.BufferGeometry();
     const n = count * (GUST_POINTS - 1) * 2;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 4), 4)); // la 4e valeur : l'opacité
     const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true,
                                                                           opacity: 0.9, depthWrite: false }));
     lines.frustumCulled = false;
     this.group.add(lines);
-    const wind = new THREE.Color(color), c = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    const c = new THREE.Color(color), a = new THREE.Vector3(), b = new THREE.Vector3();
     const streaks = Array.from({ length: count }, (_, d) => ({
       phase: rnd(d * 31), speed: 0.28 + rnd(d * 37) * 0.22, h: 0.12 + rnd(d * 41) * 0.75,
       lane: rnd(d * 43), wob: rnd(d * 47) * 6, len: 0.8 + rnd(d * 53) * 0.9 }));
@@ -1171,10 +1237,8 @@ class WeatherView {
           }
           pos.setXYZ(v, a.x, a.y, a.z);
           pos.setXYZ(v + 1, b.x, b.y, b.z);
-          c.copy(this.grass).lerp(wind, glow * (k / (GUST_POINTS - 1)));
-          col.setXYZ(v, c.r, c.g, c.b);
-          c.copy(this.grass).lerp(wind, glow * ((k + 1) / (GUST_POINTS - 1)));
-          col.setXYZ(v + 1, c.r, c.g, c.b);
+          col.setXYZW(v, c.r, c.g, c.b, glow * (k / (GUST_POINTS - 1)));
+          col.setXYZW(v + 1, c.r, c.g, c.b, glow * ((k + 1) / (GUST_POINTS - 1)));
           v += 2;
         }
       }
@@ -1375,44 +1439,44 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     scene.add(roadGroup);
     // numéros de case (tous les 5) et l'arrivée
     for (let s = 0; s < data.n; s += NUMBER_EVERY) addTag(String(s), s, -1.1, "num3d");
-    addTag("ARRIVÉE", data.n, 1, "finish3d", 0.7);
+    addTag("ARRIVÉE", data.n, 1, "finish3d", road.finish ? ARCH_HEIGHT + 0.75 : 0.7);
     addTag("DÉPART", data.start, 1, "finish3d", 0.7);
     const box = road.bounds(), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const plain = grassTexture().clone(); // la plaine, au-delà du talus : la même pelouse
     plain.repeat.set((size.x + 120) / GRASS_TILE, (size.z + 120) / GRASS_TILE);
     plain.needsUpdate = true;
     ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x + 120, size.z + 120),
-                            new THREE.MeshLambertMaterial({ color: TERRAIN_GREEN, map: plain }));
+                            new THREE.MeshLambertMaterial({ color: greensOf(road.place).low, map: plain }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(center.x, road.terrain.low - 0.01, center.z);
     ground.receiveShadow = true;
     ground.visible = !(road.place && road.place.coast); // une île : la mer à la place de la plaine
     scene.add(ground);
     const reach = Math.max(size.x, size.z) / 2 + 4;
-    light(road.place && road.place.def.ambiance, center, reach);
+    light((road.place && road.place.def.ambiance) || DAY, center, reach);
     lastFollowKey = "";
     handled = false;
     frameView(follow, [], true);
   }
 
-  // la lumière du jour, ou l'ambiance d'un lieu (lieux.js : un coucher de soleil…) : ciel, soleil, brume
+  // la lumière du plein jour, ou l'ambiance d'un lieu (lieux.js : un coucher de soleil…) : ciel, soleil, brume
   function light(mood, center, reach) {
-    const dir = mood ? mood.sunDir : [-0.6, 1.6, 0.8]; // d'où vient le soleil (en portées du parcours)
+    const dir = mood.sunDir; // d'où vient le soleil (en portées du parcours)
     sunLight.position.set(center.x + dir[0] * reach, dir[1] * reach, center.z + dir[2] * reach);
     sunLight.target.position.copy(center);
-    sunLight.color.set(mood ? mood.sun : 0xffffff);
-    sunLight.intensity = mood ? mood.sunIntensity : 1.8;
+    sunLight.color.set(mood.sun);
+    sunLight.intensity = mood.sunIntensity;
     const far = Math.hypot(...dir) * reach * 2.5;
     Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far });
     sunLight.shadow.camera.updateProjectionMatrix();
-    hemi.color.set(mood ? mood.hemiSky : 0xdfe9ff);
-    hemi.groundColor.set(mood ? mood.hemiGround : 0x2a4a35);
-    hemi.intensity = mood ? mood.hemi : 1.6;
+    hemi.color.set(mood.hemiSky);
+    hemi.groundColor.set(mood.hemiGround);
+    hemi.intensity = mood.hemi;
     if (scene.background && scene.background.isTexture) scene.background.dispose();
-    scene.background = mood ? skyTexture(mood.sky) : new THREE.Color(SKY);
-    scene.fog = new THREE.Fog(mood ? mood.fog : SKY, reach * 4, reach * 9);
+    scene.background = skyTexture(mood.sky);
+    scene.fog = new THREE.Fog(mood.fog, reach * 4, reach * 9);
     if (sunDisc) { scene.remove(sunDisc); sunDisc.material.map.dispose(); sunDisc.material.dispose(); sunDisc = null; }
-    if (mood) { // le disque du soleil, très loin dans sa direction (hors de la brume)
+    if (mood.sunDisc) { // le disque du soleil, très loin dans sa direction (hors de la brume)
       const d = new THREE.Vector3(...dir).normalize();
       sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(mood.sunDisc), fog: false, depthWrite: false }));
       sunDisc.position.set(center.x + d.x * 300, d.y * 300, center.z + d.z * 300);

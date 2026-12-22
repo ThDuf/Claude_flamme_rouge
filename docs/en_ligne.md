@@ -55,7 +55,8 @@ qui rejoint avec le code.
   qui tourne, jamais la carte 2D) : le bouton « Vue 3D » la coupe ou la remet, une vraie scène 3D
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
   montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
-  route, nombreux au départ, à l'arrivée et dans les montées ; l'Île d'Aix a son décor : la mer, des plages, une
+  route, nombreux au départ, à l'arrivée et dans les montées ; en plein jour, avec une arche à l'arrivée et une « flamme
+  rouge » 10 cases avant (un décor, sans effet sur le jeu) ; l'Île d'Aix a son décor : la mer, des plages, une
   forêt, un village, un petit port, un coucher de soleil sur la mer, deux phares (le faisceau tournant de l'un devient rouge derrière le panneau de verre de l'autre), un camping, un fort, des voiliers, un bac qui vient au port et repart, le fort Boyard au large, des invités de mariage
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
@@ -277,5 +278,9 @@ n'est écrit sur le serveur : on télécharge le fichier.
   gauche de chaque case : `road_geometry`) et celle du profil (`profile_geometry`), les zones météo et le dernier
   déplacement. `app.js` fait glisser les coureurs et anime la météo sur un calque
   transparent, à ~30 images par seconde.
+- Les réponses sont compressées (gzip) ; les fichiers du site sont revérifiés à chaque visite (`ETag`) : le navigateur ne
+  retélécharge que ce qui a changé.
+- 30 salons au plus. Quand le serveur est plein, le salon que plus aucune page n'interroge depuis 10 minutes laisse sa
+  place (`rooms._forget_gone`).
 - Le serveur refuse de démarrer si le port est déjà pris (sous Windows, deux serveurs pourraient sinon écouter le
   même port sans erreur).
