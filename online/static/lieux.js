@@ -8,6 +8,7 @@
 // Le décor commun (arbres, spectateurs) évite la mer, les plages, le village et les monuments.
 
 import * as THREE from "three";
+import { bunting, carrelet, church, dinghy, flowerArch, hollyhock, house, mergeParts, oysterRock, parasol, placed, rod, square, towel } from "./formes.js";
 
 const SEA_LEVEL = -0.2; // la mer, un peu sous la plaine
 const SEA_FLOOR = -1.4; // le fond, au large
@@ -19,11 +20,48 @@ const BEACH_SLOPE = 0.14, SHORE_SLOPE = 0.5, CLIFF_SLOPE = 2.6;
 const CLIFF_TOP = 1.3; // le haut d'une falaise, au moins (la mer est à SEA_LEVEL)
 const WALLS = ["#f4f0e6", "#ece3d0", "#f8f5ef", "#e9dcc3"]; // maisons blanches ou crème…
 const ROOFS = ["#c0603a", "#b5532f", "#cf7448", "#a94b2b"]; // … aux toits de tuiles
+const SHUTTERS = ["#3f7f9f", "#5d8f6b", "#7fa7b8", "#8c3b3b", "#4a6fa5", "#90a4a0"]; // volets et portes
+const HOLLYHOCKS = ["#f472b6", "#be185d", "#fbcfe8", "#ef4444", "#fff1f2", "#c084fc"]; // les roses trémières des façades
+const PARASOLS = [["#e2574c", "#fff7ea"], ["#2f80c2", "#fff7ea"], ["#f2b134", "#fff7ea"], ["#2a9d8f", "#fff7ea"], ["#e76f9b", "#fff7ea"]];
+const FLAGS = ["#ffffff", "#fbcfe8", "#fde68a", "#bfdbfe", "#f9a8d4"]; // les fanions du mariage
+const LANE = "#b9a67e"; // la terre claire des ruelles
 const STONE = "#cbbd9f", STONE_DARK = "#a99a7c";
 const BEAM = "#fff1b8", BEAM_RED = "#ff1a0a"; // le faisceau du phare, et sa couleur derrière le panneau rouge
-const BEAM_LENGTH = 16, BEAM_SPREAD = 0.1, BEAM_SPEED = 0.7; // longueur, ouverture (par case), vitesse (radians/s)
+const BEAM_OPACITY = 0.2; // léger : il passe au-dessus de l'arrivée et du village
+const BEAM_LENGTH = 18, BEAM_SPREAD = 0.045, BEAM_SPEED = 0.7; // longueur, ouverture (par case), vitesse (radians/s)
 
 const smooth = (a, b, v) => { const f = Math.min(Math.max((v - a) / (b - a), 0), 1); return f * f * (3 - 2 * f); };
+// la texture des vagues : la pente d'une somme de petites houles, qui se répète sans raccord ; la même pour toujours
+let ripples = null;
+function rippleTexture() {
+  if (ripples) return ripples;
+  const size = 256, c = document.createElement("canvas"), ctx = c.getContext("2d");
+  c.width = c.height = size;
+  const img = ctx.createImageData(size, size);
+  // des houles de toutes tailles et de directions voisines : la répétition ne se voit pas, même de loin
+  const waves = Array.from({ length: 22 }, (_, n) => {
+    const k = 3 + 26 * rnd(n * 3.7 + 1) ** 1.5, a = 1.15 + (rnd(n * 5.3 + 2) - 0.5) * 1.9;
+    return [Math.round(k * Math.cos(a)), Math.round(k * Math.sin(a)) || 1, 0.75 / (1 + k * 0.06)];
+  });
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      let dx = 0, dy = 0;
+      waves.forEach(([kx, ky, a], n) => {
+        const w = Math.cos(2 * Math.PI * ((kx * i + ky * j) / size) + n * 1.7) * a / Math.hypot(kx, ky);
+        dx += w * kx;
+        dy += w * ky;
+      });
+      const l = Math.hypot(dx, dy, 2.2);
+      img.data.set([128 - (dx / l) * 127, 128 - (dy / l) * 127, 128 + (2.2 / l) * 127, 255], (j * size + i) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  ripples = new THREE.CanvasTexture(c);
+  ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
+  ripples.anisotropy = 8;
+  return ripples;
+}
+
 const lerp = (a, b, f) => a + (b - a) * f;
 const rnd = (seed) => { const x = Math.sin(seed * 91.7 + 47.3) * 43758.5453; return x - Math.floor(x); };
 
@@ -40,11 +78,11 @@ const PLACES = {
             [39.5, 42.3], [44, 38], [48.5, 33.5], [51, 29.8], [49.5, 26.8], [44, 25], [37, 23.2], [31, 21.7],
             [27.5, 21.4], [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5],
             [-5.5, -2.6], [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
-    // les plages : la grande plage de l'ouest (le long de l'arrivée), deux criques au nord, la baie de la grande
-    // diagonale, et le sud de la pointe est (loin de la route, qui est là en haut de la montée)
+    // les plages : la grande plage de l'ouest (le long de l'arrivée), deux criques au nord, et la baie de la grande
+    // diagonale
     beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [-3.5, 29], to: [-4.4, 34.5], r: 2.5 },
               { from: [2.6, 38.9], to: [5.4, 38.9], r: 1.5 }, { from: [24.6, 43.4], to: [26.8, 43.4], r: 1.3 },
-              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }, { from: [36, 23.4], to: [47.5, 26.4], r: 2 }],
+              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }],
     // des petites falaises de roche qui tombent dans la mer, tout le long de la côte nord (sauf les criques)
     cliffs: [{ from: [-5.1, 35.6], to: [-3.6, 39.4], r: 1.2 }, { from: [-3.6, 39.4], to: [1.2, 40.2], r: 1.2 },
              { from: [7, 39.8], to: [10.6, 42.2], r: 1.3 }, { from: [10.6, 42.2], to: [17, 43.5], r: 1.3 },
@@ -54,7 +92,15 @@ const PLACES = {
     // une forêt autour de la boucle du haut, et le bois de la pointe est
     forests: [{ at: [28.6, 33.1], r: 7.5 }, { at: [42.5, 31], r: 6 }],
     // un petit village le long de la route, après le départ (et son clocher)
-    villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.4, 6.6] }],
+    // sa place, devant l'église, donne sur la route
+    villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.6, 6.6], square: [9.9, 6.6] }],
+    // des carrelets (cabanes de pêcheurs sur pilotis) : le point de la côte d'où part la passerelle
+    carrelets: [{ at: [16, 4.6], wall: "#d9cdb2" }, { at: [33, 22.2], wall: "#d99a7c" }, { at: [39, 23.6], wall: "#8fb3c4" },
+                { at: [45, 25.2], wall: "#a9c29b" }],
+    // les affaires de plage : parasols, serviettes et barques ; `gap` : l'écart entre deux parasols
+    seaside: [{ from: [-3.6, 13], to: [-3.6, 28], parasols: 6, boats: 1, gap: 1.8 }, { from: [13.4, 15], to: [23, 23.6], parasols: 6, boats: 2, gap: 1 }],
+    // des rochers couverts d'huîtres, à moitié dans l'eau, aux deux bouts de la grande plage
+    oysters: [{ from: [-4.9, 9.2], to: [-4.1, 11.8], rocks: 13 }, { from: [-5, 31.6], to: [-5.3, 34.8], rocks: 13 }],
     // deux phares proches, blancs en bas et rouges en haut, sur la pointe : l'un a sa lanterne, l'autre un réflecteur rouge
     lighthouses: [{ at: [-5.4, 4.4], light: true }, { at: [-6.8, 2.8], light: false }],
     // des tentes de camping au pied des phares, juste avant le départ
@@ -81,9 +127,10 @@ const PLACES = {
     seaForts: [{ at: [-47, -2.5], turn: 0.25 - Math.PI / 2 }],
     // un coucher de soleil sur la mer, à l'ouest : ciel violet → rose → orange, lumière dorée rasante, ombres longues
     ambiance: {
-      sky: [[0, "#2a1d4f"], [0.35, "#7a3b74"], [0.6, "#d4646a"], [0.8, "#f39a5a"], [1, "#ffd08a"]],
-      fog: "#e49166", sun: "#ffa95e", sunIntensity: 3.4, sunDir: [-1.5, 0.55, -0.25], sunDisc: "#ffb347",
-      hemiSky: "#ffd0b0", hemiGround: "#4a3a5a", hemi: 1.6, sea: "#3f6fb0", seaShine: "#ffc07a", seaGlow: "#2a3f78",
+      fog: "#eda27c", sun: "#ffb066", sunIntensity: 3.3, sunDir: [-1.5, 0.55, -0.25],
+      // le ciel (skyDome dans board3d.js) : le soleil juste au-dessus de la mer, plus bas que la lumière qui éclaire l'île
+      dome: { sun: [-1.5, 0.2, -0.25], warm: "#ffb35c", cool: "#e79a8c", warmMid: "#ee7f68", coolMid: "#a9709b", top: "#3b3a7a", cloud: "#ffc9a0" },
+      hemiSky: "#ffd9c2", hemiGround: "#5a4a62", hemi: 1.9, sea: "#3f6fb0", seaShine: "#ffc07a", seaGlow: "#2a3f78",
     },
     // les spectateurs sont invités à un mariage, et les mariés attendent à l'arrivée
     crowd: "mariage",
@@ -140,14 +187,20 @@ class Place {
   // la distance à la côte (comme `land`) et le point de la côte le plus proche
   shore(x, y) {
     if (!this.coast) return { d: Infinity, at: null };
-    let d = Infinity, at = null, inside = false;
+    // appelée des dizaines de milliers de fois (chaque point du terrain) : ni tableau ni racine carrée dans la boucle
     const p = this.coast;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      const a = p[j], b = p[i], q = segmentPoint(x, y, a, b), e = Math.hypot(x - q[0], y - q[1]);
-      if (e < d) { d = e; at = q; }
-      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+    let best = Infinity, ax = 0, ay = 0, inside = false, [x0, y0] = p[p.length - 1];
+    for (let i = 0; i < p.length; i++) {
+      const x1 = p[i][0], y1 = p[i][1], dx = x1 - x0, dy = y1 - y0;
+      let f = ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1);
+      f = f < 0 ? 0 : f > 1 ? 1 : f;
+      const qx = x0 + f * dx, qy = y0 + f * dy, e = (x - qx) * (x - qx) + (y - qy) * (y - qy);
+      if (e < best) { best = e; ax = qx; ay = qy; }
+      if ((y0 > y) !== (y1 > y) && x < (dx * (y - y0)) / dy + x0) inside = !inside;
+      x0 = x1; y0 = y1;
     }
-    return { d: inside ? d : -d, at };
+    const d = Math.sqrt(best);
+    return { d: inside ? d : -d, at: [ax, ay] };
   }
 
   // de 0 à 1 : sur une plage (`beaches`), au pied d'une falaise (`cliffs`)
@@ -221,6 +274,7 @@ class Place {
       c.lerp(this.wet || (this.wet = new THREE.Color(WET_SAND)), b * (1 - smooth(0, 0.7, Math.abs(d + 0.1))));
     }
     c.lerp(this.rock || (this.rock = new THREE.Color(SHORE_ROCK)), (1 - b) * (1 - smooth(0.4, 1.3, d)));
+    if (this.inVillage(x, y, 0.2)) c.lerp(this.lane || (this.lane = new THREE.Color(LANE)), 0.45); // les ruelles
     const cl = this.cliff(x, y, at); // la paroi de la falaise, jusqu'à son rebord
     if (cl > 0) c.lerp(this.cliffRock || (this.cliffRock = new THREE.Color(CLIFF_ROCK)), cl * (1 - smooth(1.2, 2, d)));
     c.lerp(this.bed || (this.bed = new THREE.Color(SEABED)), smooth(0, -1.5, d));
@@ -230,6 +284,7 @@ class Place {
   allowsTree(x, z) {
     const y = -z;
     if (this.land(x, y) < 1.6 || this.beach(x, y) > 0.2 || this.inVillage(x, y, 0.6) || this.inForest(x, y)) return false;
+    if (this.nearWedding(x, z, 2.2)) return false;
     if ((this.def.forts || []).some((f) => Math.hypot(x - f.at[0], y - f.at[1]) < f.flat + 0.8)) return false;
     if ((this.def.tents || []).some((t) => Math.hypot(x - t.at[0], y - t.at[1]) < 1.1)) return false;
     if ((this.def.ports || []).some((p) => Math.hypot(x - p.quay[0][0], y - p.quay[0][1]) < 1.5)) return false;
@@ -238,9 +293,12 @@ class Place {
 
   // un spectateur peut-il se tenir en (x, z) ? (pas dans l'eau, ni sur les mariés)
   dry(x, z) {
-    if ((this.couple || []).some((p) => Math.hypot(x - p.position.x, z - p.position.z) < 0.6)) return false;
+    if (this.nearWedding(x, z, 1.15)) return false;
     return this.land(x, -z) > 0.4;
   }
+
+  // à moins de `d` cases des mariés ?
+  nearWedding(x, z, d) { return !!this.wedding && Math.hypot(x - this.wedding.x, z - this.wedding.z) < d; }
 
   // les arbres des forêts : serrés, des feuillus et quelques sapins ; [x, y, z, taille, teinte, feuillu]
   forestSpots(T) {
@@ -265,7 +323,9 @@ class Place {
 
   build(road, T, step) {
     const group = new THREE.Group();
+    if (this.def.newlyweds) this.wedding = this.weddingSpot(road); // avant le village, qui leur laisse la place
     if (this.coast) group.add(this.sea(T, step), this.foam());
+    if (this.def.seaside || this.def.carrelets || this.def.oysters) group.add(this.seaside(T));
     if (this.coast && this.def.cliffs) group.add(this.boulders());
     for (const v of this.def.villages || []) group.add(this.village(v, T));
     this.lights = [];
@@ -319,9 +379,10 @@ class Place {
     g.rotateX(-Math.PI / 2);
     g.translate(T.x0 + ((T.nx - 1) * step) / 2, SEA_LEVEL, T.z0 + ((T.nz - 1) * step) / 2);
     const mood = this.def.ambiance; // au coucher du soleil, la mer est plus sombre et ses reflets dorés
+    for (let i = 0, uv = g.attributes.uv; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 23, (uv.getY(i) * d) / 23); // la texture couvre 23 cases
     const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({
       color: mood ? mood.sea : SEA, specular: mood ? mood.seaShine : "#d8ecff", shininess: 90, transparent: true,
-      emissive: mood ? mood.seaGlow : "#000000", opacity: mood ? 0.9 : 0.84, depthWrite: false }));
+      normalMap: rippleTexture(), normalScale: new THREE.Vector2(0.3, 0.3), emissive: mood ? mood.seaGlow : "#000000", opacity: mood ? 0.9 : 0.84, depthWrite: false }));
     m.receiveShadow = true;
     m.renderOrder = 1; // après le fond, pour la transparence
     // le fond du large, au-delà du terrain (sinon on verrait le ciel à travers l'eau)
@@ -332,26 +393,97 @@ class Place {
     return group;
   }
 
-  // l'écume le long du rivage : un ruban blanc qui respire avec les vagues
+  // l'écume le long du rivage : un liseré irrégulier qui va et vient, et une vague qui arrive du large et s'éteint
+  // sur le bord. Six points par point de côte (trois par ruban), déplacés à chaque image ; l'opacité est dans la couleur
   foam() {
-    const p = this.coast, pos = [];
-    const out = (i, f) => { // un point de la côte, poussé vers le large de f
-      const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length];
+    const p = this.coast, n = p.length, index = [], out = [];
+    let along = 0;
+    for (let i = 0; i < n; i++) {
+      const a = p[(i + n - 1) % n], b = p[(i + 1) % n];
       const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
       let nx = ty / l, ny = -tx / l; // la normale ; vers le large si on en sort
       if (this.land(p[i][0] + nx * 0.3, p[i][1] + ny * 0.3) > this.land(p[i][0], p[i][1])) { nx = -nx; ny = -ny; }
-      return [p[i][0] + nx * f, SEA_LEVEL + 0.012, -(p[i][1] + ny * f)];
-    };
-    for (let i = 0; i < p.length; i++) {
-      const j = (i + 1) % p.length;
-      const a0 = out(i, -0.05), a1 = out(i, 0.32), b0 = out(j, -0.05), b1 = out(j, 0.32);
-      pos.push(...a0, ...a1, ...b1, ...a0, ...b1, ...b0);
+      along += l / 2;
+      out.push([p[i][0], p[i][1], nx, ny, along]);
+      const j = (i + 1) % n;
+      for (const k of [0, 1, 3, 4]) index.push(i * 6 + k, i * 6 + k + 1, j * 6 + k + 1, i * 6 + k, j * 6 + k + 1, j * 6 + k);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    this.foamMat = new THREE.MeshBasicMaterial({ color: FOAM, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-    const m = new THREE.Mesh(g, this.foamMat);
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 18), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 24).fill(1), 4));
+    g.setIndex(index);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: FOAM, vertexColors: true, transparent: true,
+                                                              side: THREE.DoubleSide, depthWrite: false }));
+    m.frustumCulled = false;
     m.renderOrder = 2;
+    this.surf = { geometry: g, out };
+    this.washAshore(0);
+    return m;
+  }
+
+  washAshore(t) {
+    const { geometry, out } = this.surf, { position, color } = geometry.attributes;
+    const life = (t * 0.13) % 1, swell = Math.sin(Math.PI * life); // la vague : née au large, éteinte au bord
+    out.forEach(([x, y, nx, ny, s], i) => {
+      const put = (k, f, alpha) => {
+        position.setXYZ(i * 6 + k, x + nx * f, SEA_LEVEL + 0.014, -(y + ny * f));
+        color.setW(i * 6 + k, alpha);
+      };
+      const rough = 0.5 + 0.28 * Math.sin(s * 1.7) + 0.22 * Math.sin(s * 3.9 + 1.3);
+      const w = 0.1 + 0.2 * rough + 0.07 * Math.sin(t * 1.1 + s * 0.6);
+      put(0, -0.07, 0.75);
+      put(1, w, 0.5);
+      put(2, w + 0.2, 0);
+      const c = 1.25 - life * 0.95 + 0.12 * Math.sin(s * 0.9 + 2) + 0.06 * Math.sin(s * 2.7);
+      put(3, c - 0.13, 0);
+      put(4, c, swell * (0.12 + 0.5 * rough));
+      put(5, c + 0.05, 0);
+    });
+    position.needsUpdate = color.needsUpdate = true;
+  }
+
+  // sur les plages : parasols, serviettes et barques, au sec et loin de la route ; au bord : les rochers à huîtres et
+  // les carrelets
+  seaside(T) {
+    const parts = [];
+    (this.def.seaside || []).forEach(({ from, to, parasols, boats, gap }, n) => {
+      const spots = [];
+      for (let k = 0; k < 400 && spots.length < parasols + boats; k++) {
+        const f = rnd(k * 1.7 + n * 31), px = lerp(from[0], to[0], f) + (rnd(k * 2.9 + n) - 0.5) * 4, py = lerp(from[1], to[1], f) + (rnd(k * 3.7 + n) - 0.5) * 4;
+        const d = this.land(px, py), boat = spots.length >= parasols;
+        if (d < (boat ? 0.45 : 0.8) || d > (boat ? 0.9 : 2.3) || this.beach(px, py) < 0.85 || T.nearAt(px, -py) < 0.9) continue;
+        if (spots.some((s) => Math.hypot(s[0] - px, s[1] - py) < gap)) continue;
+        spots.push([px, py]);
+        const y = T.at(px, -py), turn = rnd(k * 5.1) * Math.PI * 2, pick = (list, q) => list[Math.floor(rnd(k * q) * list.length)];
+        if (boat) { parts.push(...placed(dinghy(pick(["#2563a8", "#b91c1c", "#0f766e", "#e8e2d2"], 6.1)), px, y - 0.02, -py, turn, 1, 0.05)); continue; }
+        parts.push(...placed(parasol(...pick(PARASOLS, 4.3)), px, y, -py, turn, 1, 0.16));
+        for (let q = 0; q < 1 + Math.round(rnd(k * 7.3)); q++) { // une ou deux serviettes, au pied
+          const a = turn + 1.2 + q * 2.1, tx = px + Math.cos(a) * 0.36, tz = -py + Math.sin(a) * 0.36;
+          parts.push(...placed(towel(...pick(PARASOLS, 8.9 + q)), tx, T.at(tx, tz) + 0.01, tz, turn));
+        }
+      }
+    });
+    (this.def.oysters || []).forEach(({ from, to, rocks }, n) => {
+      for (let k = 0; k < rocks; k++) { // le long du bord, de part et d'autre de l'eau
+        const seed = n * 57 + k * 3.3, f = (k + rnd(seed)) / rocks, { at } = this.shore(lerp(from[0], to[0], f), lerp(from[1], to[1], f));
+        const px = at[0] + (rnd(seed * 1.9) - 0.6) * 1.3, py = at[1] + (rnd(seed * 2.7) - 0.5) * 0.5, size = 0.2 + rnd(seed * 3.9) * 0.24;
+        parts.push(...placed(oysterRock(size, seed, rnd), px, Math.max(T.at(px, -py), SEA_LEVEL - 0.1) + size * 0.2, -py, rnd(seed * 4.9) * 6));
+      }
+    });
+    for (const c of this.def.carrelets || []) {
+      const { at } = this.shore(...c.at), e = 0.4; // le bord, et la direction du large : là où la terre s'éloigne le plus vite
+      let nx = this.land(at[0] - e, at[1]) - this.land(at[0] + e, at[1]), ny = this.land(at[0], at[1] - e) - this.land(at[0], at[1] + e);
+      const l = Math.hypot(nx, ny) || 1;
+      nx /= l; ny /= l;
+      parts.push(...placed(carrelet(c.wall, 2.1), at[0] + nx * 1.7, SEA_LEVEL, -(at[1] + ny * 1.7), Math.atan2(nx, -ny)));
+    }
+    return this.painted(parts);
+  }
+
+  // des pièces fusionnées en un seul objet
+  painted(parts, material = new THREE.MeshLambertMaterial({ vertexColors: true })) {
+    const m = new THREE.Mesh(mergeParts(parts), material);
+    m.castShadow = m.receiveShadow = !material.isMeshBasicMaterial;
     return m;
   }
 
@@ -386,65 +518,52 @@ class Place {
     return mesh;
   }
 
-  // des maisons blanches aux toits de tuiles, alignées sur la route, et une église au clocher pointu
+  // des maisons blanches aux toits de tuiles et aux volets de couleur, en rangées le long de la route et des ruelles,
+  // des roses trémières au pied des façades, une église sur sa place. Tout est fusionné : le village se dessine en deux
+  // fois (ce qui est éclairé par le soleil, et les fenêtres allumées)
   village(v, T) {
-    const group = new THREE.Group(), houses = [];
+    const solid = [], lit = [];
+    const free = (x, y, margin) => {
+      if (this.nearWedding(x, -y, 1.5 + margin)) return false;
+      if (v.church && Math.abs(x - v.church[0]) < 1.1 + margin && Math.abs(y - v.church[1]) < 0.75 + margin) return false;
+      return !(v.square && Math.hypot(x - v.square[0], y - v.square[1]) < 1.15 + margin);
+    };
     let k = 0;
     for (const [x0, y0, x1, y1] of v.rects) {
-      for (let y = y0 + 0.5; y < y1 - 0.3; y += 1.25) {
-        for (let x = x0 + 0.5; x < x1 - 0.3; x += 1.3) {
+      const columns = Math.floor((x1 - x0) / 1.4), gap = (x1 - x0) / columns;
+      for (let col = 0; col < columns; col++) {
+        const side = col === 0 ? -1 : col === columns - 1 ? 1 : col % 2 ? 1 : -1; // les rangées du bord regardent les routes
+        for (let y = y0 + 0.6; y < y1 - 0.4; y += 1.3) {
           k++;
-          if (rnd(k * 3.3) > 0.8) continue;
-          const px = x + (rnd(k * 1.1) - 0.5) * 0.3, py = y + (rnd(k * 2.2) - 0.5) * 0.3, z = -py;
-          const w = 0.6 + rnd(k * 4.4) * 0.35, d = 0.55 + rnd(k * 5.5) * 0.25;
-          if (T.nearAt(px, z) < 0.45 + Math.max(w, d) / 2 || this.land(px, py) < 1) continue;
-          if (v.church && Math.hypot(px - v.church[0], py - v.church[1]) < 1.1) continue;
-          houses.push({ x: px, z, y: T.at(px, z) - 0.08, w, d, h: 0.5 + rnd(k * 6.6) * 0.2, turn: rnd(k * 7.7) < 0.5,
-                        wall: WALLS[Math.floor(rnd(k * 8.8) * WALLS.length)], roof: ROOFS[Math.floor(rnd(k * 9.9) * ROOFS.length)] });
+          if (rnd(k * 3.3) > 0.9) continue; // un jardin de temps en temps
+          const px = x0 + (col + 0.5) * gap + (rnd(k * 1.1) - 0.5) * 0.22, py = y + (rnd(k * 2.2) - 0.5) * 0.16, z = -py;
+          const w = 0.82 + rnd(k * 4.4) * 0.34, d = 0.6 + rnd(k * 5.5) * 0.18, tall = rnd(k * 6.6) < 0.3;
+          if (T.nearAt(px, z) < 0.4 + d / 2 || this.land(px, py) < 1 || !free(px, py, 0.4)) continue;
+          const pick = (list, q) => list[Math.floor(rnd(k * q) * list.length)], turn = (side * Math.PI) / 2 + (rnd(k * 7.7) - 0.5) * 0.14;
+          const one = house({ w, d, h: tall ? 0.86 : 0.5 + rnd(k * 9.1) * 0.08, wall: pick(WALLS, 8.8), roof: pick(ROOFS, 9.9), shutter: pick(SHUTTERS, 10.7),
+                              chimney: rnd(k * 11.3) < 0.7 ? (rnd(k * 12.1) < 0.5 ? -1 : 1) : 0, lights: (q) => rnd(k * 13.7 + q * 3.1) < 0.45 });
+          const y3 = Math.min(T.at(px - 0.3, z), T.at(px + 0.3, z)) - 0.01;
+          solid.push(...placed(one.solid, px, y3, z, turn));
+          lit.push(...placed(one.lit, px, y3, z, turn));
+          for (let q = 0; q < 5; q++) { // les roses trémières, de part et d'autre de la porte
+            if (rnd(k * 14.9 + q * 5.3) > 0.6) continue;
+            const along = (q - 2 || 0.55) * 0.17, out = d / 2 + 0.06;
+            const hx = px + Math.cos(turn) * along + Math.sin(turn) * out, hz = z - Math.sin(turn) * along + Math.cos(turn) * out;
+            solid.push(...placed(hollyhock(0.3 + rnd(k * 15.1 + q) * 0.2, HOLLYHOCKS[Math.floor(rnd(k * 16.3 + q * 7.7) * HOLLYHOCKS.length)]), hx, T.at(hx, hz) - 0.01, hz, q));
+          }
         }
       }
     }
-    if (houses.length) {
-      const wallGeo = new THREE.BoxGeometry(1, 1, 1);
-      wallGeo.translate(0, 0.5, 0);
-      const roofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4);
-      roofGeo.rotateY(Math.PI / 4);
-      roofGeo.translate(0, 0.5, 0);
-      const walls = new THREE.InstancedMesh(wallGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), houses.length);
-      const roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), houses.length);
-      const m = new THREE.Object3D(), c = new THREE.Color();
-      houses.forEach((h, i) => {
-        m.rotation.y = h.turn ? Math.PI / 2 : 0;
-        m.position.set(h.x, h.y, h.z);
-        m.scale.set(h.w, h.h + 0.08, h.d);
-        m.updateMatrix();
-        walls.setMatrixAt(i, m.matrix);
-        walls.setColorAt(i, c.set(h.wall));
-        m.position.y = h.y + h.h + 0.08;
-        m.scale.set(h.w * 1.12, 0.38, h.d * 1.12);
-        m.updateMatrix();
-        roofs.setMatrixAt(i, m.matrix);
-        roofs.setColorAt(i, c.set(h.roof));
-      });
-      for (const mesh of [walls, roofs]) { mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
-    }
     if (v.church) {
-      const [cx, cy] = v.church, y = T.at(cx, -cy) - 0.08;
-      const white = new THREE.MeshLambertMaterial({ color: WALLS[0] }), tiles = new THREE.MeshLambertMaterial({ color: ROOFS[1] });
-      const nave = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 1.5), white);
-      nave.position.set(cx, y + 0.375, -cy + 0.2);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.6, 1.5, 3), tiles); // un toit à deux pans
-      roof.rotation.x = Math.PI / 2;
-      roof.rotation.y = Math.PI;
-      roof.scale.set(1, 1, 0.55);
-      roof.position.set(cx, y + 0.95, -cy + 0.2);
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.6, 0.5), white);
-      tower.position.set(cx, y + 0.8, -cy - 0.75);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.9, 4), tiles);
-      spire.rotation.y = Math.PI / 4;
-      spire.position.set(cx, y + 2.05, -cy - 0.75);
-      for (const mesh of [nave, roof, tower, spire]) { mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
+      const [cx, cy] = v.church, one = church(WALLS[0], ROOFS[1]), y = T.at(cx, -cy) - 0.02;
+      const turn = v.square ? Math.atan2(v.square[0] - cx, cy - v.square[1]) : 0; // la façade vers la place
+      solid.push(...placed(one.solid, cx, y, -cy, turn));
+      lit.push(...placed(one.lit, cx, y, -cy, turn));
     }
+    if (v.square) solid.push(...placed(square(), v.square[0], T.at(v.square[0], -v.square[1]), -v.square[1], Math.PI / 2));
+    const group = new THREE.Group();
+    if (solid.length) group.add(this.painted(solid));
+    if (lit.length) group.add(this.painted(lit, new THREE.MeshBasicMaterial({ vertexColors: true })));
     return group;
   }
 
@@ -768,7 +887,7 @@ class Place {
     }
     rocks.castShadow = true;
     group.add(rocks);
-    const foam = new THREE.Mesh(new THREE.ShapeGeometry(oval(R + 1.25, R + 0.5), 24).rotateX(-Math.PI / 2), this.foamMat);
+    const foam = new THREE.Mesh(new THREE.ShapeGeometry(oval(R + 1.25, R + 0.5), 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: FOAM, transparent: true, opacity: 0.45, depthWrite: false }));
     foam.position.y = 0.015;
     foam.renderOrder = 2;
     group.add(foam);
@@ -799,15 +918,15 @@ class Place {
     const cut = screen ? Math.hypot(screen.position.x - lit.position.x, screen.position.z - lit.position.z) : BEAM_LENGTH / 3;
     // un morceau de faisceau de z0 à z1 (le long de +z), de plus en plus large et de plus en plus pâle
     const piece = (z0, z1) => {
-      const r = (z) => 0.1 + z * BEAM_SPREAD, fade = (z) => Math.max(0, 1 - z / BEAM_LENGTH);
-      const g = new THREE.CylinderGeometry(r(z1), r(z0), z1 - z0, 20, 1, true);
+      const r = (z) => 0.1 + z * BEAM_SPREAD, fade = (z) => Math.max(0, 1 - z / BEAM_LENGTH) ** 3; // il s'éteint en douceur
+      const g = new THREE.CylinderGeometry(r(z1), r(z0), z1 - z0, 20, Math.ceil((z1 - z0) * 1.5), true);
       g.rotateX(Math.PI / 2); // l'axe du cylindre le long de +z, le grand bout devant
       g.translate(0, 0, (z0 + z1) / 2);
       const pos = g.attributes.position, colors = [];
       for (let v = 0; v < pos.count; v++) { const f = fade(pos.getZ(v)); colors.push(f, f, f); }
       g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-        color: BEAM, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending,
+        color: BEAM, vertexColors: true, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, fog: false,
         depthWrite: false, side: THREE.DoubleSide }));
       m.renderOrder = 4;
       return m;
@@ -842,21 +961,79 @@ class Place {
     return group;
   }
 
-  // les mariés, au bord de la route juste après la ligne d'arrivée (du côté de la terre), face à la route
+  // la place des mariés : un peu après la ligne d'arrivée et son arche, du côté de la terre, face à la route
+  weddingSpot(road) {
+    const n = Math.min(road.data.n + 1.9, road.squares.length - 1.5), lanes = road.squares[Math.floor(n)].lanes;
+    const lane = [lanes + 0.55, -1.55].find((q) => { const p = road.point(n, q); return this.land(p.x, -p.z) > 0.8; }) ?? lanes + 0.55;
+    const p = road.point(n, lane), center = road.point(n, (lanes - 1) / 2);
+    return { x: p.x, z: p.z, turn: Math.atan2(center.x - p.x, center.z - p.z) };
+  }
+
+  // les mariés sous leur arche fleurie, un tapis clair jusqu'à la route, des guirlandes de fanions autour de
+  // l'arrivée et des pétales : au sol, puis en pluie quand un coureur passe la ligne (`party`)
   newlyweds(road, T) {
-    const group = new THREE.Group(), n = road.data.n, lanes = road.squares[Math.min(n, road.squares.length - 1)].lanes;
-    const sides = [lanes + 0.4, -1.4]; // à gauche de la route, sinon à droite
-    const side = sides.find((lane) => { const p = road.point(n + 0.3, lane); return this.land(p.x, -p.z) > 0.8; }) ?? sides[0];
-    const center = road.point(n + 0.3, (lanes - 1) / 2);
-    this.couple = [[n + 0.05, this.groom()], [n + 0.55, this.bride()]].map(([s, person]) => {
-      const p = road.point(s, side);
-      person.position.set(p.x, T.at(p.x, p.z), p.z);
-      person.rotation.y = Math.atan2(center.x - p.x, center.z - p.z);
+    const group = new THREE.Group(), { x, z, turn } = this.wedding, y = T.at(x, z);
+    const stage = new THREE.Group(); // le repère des mariés : +z vers la route
+    stage.position.set(x, y, z);
+    stage.rotation.y = turn;
+    group.add(stage);
+    stage.add(this.painted([...placed(flowerArch(rnd), 0, 0, -0.2), [new THREE.BoxGeometry(0.6, 0.02, 1.0), new THREE.Matrix4().makeTranslation(0, 0.005, 0.16), "#fdf2f8"]]));
+    this.couple = [[-0.2, this.groom()], [0.2, this.bride()]].map(([side, person]) => {
+      person.position.set(side, 0.01, 0.12);
       person.scale.setScalar(1.15); // un peu plus grands que les invités : on les voit tout de suite
-      group.add(person);
+      stage.add(person);
       return person;
     });
+    this.bouquet = this.couple[1].children.at(-1); // elle le lance pendant la fête
+    // les guirlandes, sur des piquets derrière les invités, des deux côtés
+    const n = road.data.n, last = road.squares.length - 1, parts = [];
+    for (const lane of [road.squares[Math.min(n, last)].lanes + 1.35, -2.35]) {
+      let before = null;
+      for (let s = n - 5; s <= Math.min(n + 4, last); s += 1.5) {
+        const p = road.point(s, lane);
+        if (T.nearAt(p.x, p.z) < 0.4 || this.land(p.x, -p.z) < 0.5) { before = null; continue; }
+        const foot = T.at(p.x, p.z), top = [p.x, foot + 1.3, p.z];
+        parts.push(rod([p.x, foot - 0.1, p.z], top, 0.022, "#f5f0e4", 6));
+        if (before) parts.push(...bunting(before, top, FLAGS));
+        before = top;
+      }
+    }
+    if (parts.length) group.add(this.painted(parts));
+    const petal = new THREE.PlaneGeometry(0.055, 0.04), count = 150, c = new THREE.Color();
+    const petals = new THREE.InstancedMesh(petal, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), count);
+    for (let i = 0; i < count; i++) petals.setColorAt(i, c.set(["#ffffff", "#fbcfe8", "#f9a8d4", "#fda4af"][i % 4]));
+    petals.frustumCulled = false;
+    stage.add(petals);
+    this.petals = petals;
     return group;
+  }
+
+  // la fête : les mariés sautent de joie, le bouquet vole, les pétales tombent ; sinon, ils se balancent doucement
+  celebrate(t) {
+    const party = !!this.party;
+    this.couple.forEach((person, n) => {
+      person.rotation.z = (party ? 0.12 : 0.05) * Math.sin(t * (party ? 6 : 2.2) + n * 1.5);
+      person.position.y = 0.01 + (party ? Math.abs(Math.sin(t * 5 + n * 0.8)) * 0.16 : 0);
+    });
+    const toss = party ? (t % 3) / 3 : 1, f = Math.min(toss * 1.6, 1); // lancé, puis repris
+    this.bouquet.position.set(0, 0.38 + 3.6 * f * (1 - f), 0.13 + 0.5 * f * (1 - f));
+    this.bouquet.rotation.x = f * Math.PI * 4;
+    if (this.scattered && !party) return; // au sol, rien ne bouge
+    this.scattered = !party;
+    const m = this.petalPose || (this.petalPose = new THREE.Object3D());
+    for (let i = 0; i < this.petals.count; i++) {
+      const a = rnd(i * 2.7), b = rnd(i * 5.9), life = party ? (t * (0.22 + 0.12 * a) + b) % 1 : 1;
+      if (party) {
+        m.position.set((a - 0.5) * 3.4 + 0.12 * Math.sin(t * 2 + i), 0.06 + 2.1 * (1 - life), -0.3 + b * 2.4 + 0.1 * Math.cos(t * 1.7 + i));
+        m.rotation.set(t * 3 + i, i * 1.3, t * 2 + i * 0.7);
+      } else {
+        m.position.set((a - 0.5) * 1.1, 0.025 + 0.004 * (i % 3), -0.3 + b * 0.95);
+        m.rotation.set(-Math.PI / 2, 0, i);
+      }
+      m.updateMatrix();
+      this.petals.setMatrixAt(i, m.matrix);
+    }
+    this.petals.instanceMatrix.needsUpdate = true;
   }
 
   // une silhouette faite de pièces simples (le repère de la personne : y vers le haut, z vers l'avant)
@@ -946,12 +1123,13 @@ class Place {
           k = k * k * (3 - 2 * k);
         }
         far.material.color.set(BEAM).lerp(this.red || (this.red = new THREE.Color(BEAM_RED)), k);
-        far.material.opacity = 0.32 + 0.12 * k; // le rouge, un peu plus dense
+        far.material.opacity = BEAM_OPACITY + 0.3 * k; // le rouge, plus dense
         hit = Math.max(hit, k);
       }
       if (pane) pane.material.emissiveIntensity = 1 + 1.6 * hit; // le verre s'illumine quand le faisceau le traverse
     }
-    if (this.foamMat) this.foamMat.opacity = 0.4 + 0.25 * Math.sin(t * 1.1);
+    if (this.surf) this.washAshore(t);
+    if (this.coast) rippleTexture().offset.set(t * 0.004, t * 0.01);
     (this.boats || []).forEach((boat) => { // la houle
       const p = boat.userData.phase;
       boat.position.y = SEA_LEVEL - 0.02 + 0.025 * Math.sin(t * 1.3 + p);
@@ -965,7 +1143,7 @@ class Place {
                         0.1 + 0.05 * Math.sin(t * 1.1 + phase), "YXZ");
     });
     if (this.ferryRide) this.moveFerry(t);
-    (this.couple || []).forEach((person, n) => { person.rotation.z = 0.05 * Math.sin(t * 2.2 + n * 1.5); }); // ils se balancent
+    if (this.couple) this.celebrate(t);
   }
 }
 
