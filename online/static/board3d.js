@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { mergeParts } from "./formes.js";
 import { placeFor } from "./lieux.js";
 
 const SKY = 0x16233a;
@@ -52,7 +53,7 @@ const TIES = ["#b91c1c", "#1d4ed8", "#a16207", "#be185d", "#15803d", "#111827"];
 const DRESSES = ["#f9a8d4", "#93c5fd", "#fde68a", "#c4b5fd", "#86efac", "#fca5a5", "#5eead4", "#1e3a8a"];
 const HATS = ["#f5f5f4", "#fbcfe8", "#1f2937", "#fde68a"];
 // herbe (la texture l'assombrit un peu), plus claire en haut du talus : en plein jour, ou sous l'ambiance d'un lieu
-const GREENS = { day: { low: "#4c8a3a", high: "#6da24a" }, mood: { low: "#2a6e44", high: "#3a8050" } };
+const GREENS = { day: { low: "#4c8a3a", high: "#6da24a" }, mood: { low: "#4a8a48", high: "#609d52" } };
 const greensOf = (place) => (place && place.def.ambiance ? GREENS.mood : GREENS.day);
 const CLIFF = "#6b5a48"; // la paroi de terre sous une route plus haute que le terrain
 const SLICES = 6; // tranches d'une case droite : la route s'arrondit aux changements de pente
@@ -89,26 +90,6 @@ function dispose(group) {
     }
     if (o.isInstancedMesh) o.dispose();
   });
-}
-
-// une seule géométrie à partir de plusieurs pièces : [géométrie, matrice, couleur] (null : déjà peinte). La carte
-// graphique dessine alors le tout en une fois au lieu d'une fois par pièce.
-function mergeParts(list) {
-  const position = [], normal = [], color = [];
-  for (const [geometry, matrix, paint] of list) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    if (matrix) g.applyMatrix4(matrix);
-    const c = paint && new THREE.Color(paint);
-    for (const v of g.attributes.position.array) position.push(v);
-    for (const v of g.attributes.normal.array) normal.push(v);
-    if (!c) for (const v of g.attributes.color.array) color.push(v);
-    else for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r, c.g, c.b);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  out.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-  return out;
 }
 
 // ------------------------------------------------------------------ le terrain
@@ -447,20 +428,45 @@ function skyTexture(stops) {
   return t;
 }
 
-// un disque lumineux au halo doux (le soleil couchant)
-function glowTexture(color) {
-  const size = 128, c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d"), g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, "#fffbe8");
-  g.addColorStop(0.16, color);
-  g.addColorStop(0.24, color + "aa");
-  g.addColorStop(1, color + "00");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+// le ciel d'un coucher de soleil : une grande bulle autour de la caméra, dont les couleurs suivent la vraie direction
+// du regard (le fond d'écran de `skyTexture`, lui, ne bouge pas avec la caméra). Chaud du côté du soleil, plus rose à
+// l'opposé, le disque posé au-dessus de la mer, quelques nuages, et la couleur de la brume juste à l'horizon
+function skyDome({ dome, fog }) {
+  const color = (c) => ({ value: new THREE.Color(c) });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: { sun: { value: new THREE.Vector3(...dome.sun).normalize() }, haze: color(fog), warm: color(dome.warm), cool: color(dome.cool),
+                warmMid: color(dome.warmMid), coolMid: color(dome.coolMid), top: color(dome.top), cloud: color(dome.cloud) },
+    vertexShader: "varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      varying vec3 dir;
+      uniform vec3 sun, haze, warm, cool, warmMid, coolMid, top, cloud;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      void main() {
+        vec3 n = normalize(dir);
+        float h = max(n.y, 0.0), a = dot(normalize(n.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5;
+        a *= a;
+        vec3 c = mix(mix(cool, warm, a), mix(coolMid, warmMid, a), smoothstep(0.0, 0.2, h));
+        c = mix(c, top, smoothstep(0.12, 0.75, h));
+        c = mix(haze, c, smoothstep(0.0, 0.06, h));
+        vec2 q = n.xz / (h + 0.12) * vec2(0.7, 1.9); // des nuages en longues traînées, plus serrées vers l'horizon
+        float puff = noise(q) * 0.55 + noise(q * 2.3 + 7.0) * 0.3 + noise(q * 5.1) * 0.15;
+        c = mix(c, cloud, smoothstep(0.52, 0.8, puff) * smoothstep(0.03, 0.14, h) * (0.3 + 0.4 * a));
+        float g = max(dot(n, sun), 0.0);
+        c += vec3(1.0, 0.5, 0.18) * (pow(g, 40.0) * 0.3 + pow(g, 400.0) * 0.35);
+        c = mix(c, vec3(1.0, 0.93, 0.74), smoothstep(0.9987, 0.9991, g));
+        gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.renderOrder = -10; // derrière tout le reste
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 // ------------------------------------------------------------------ la route
@@ -1522,7 +1528,7 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   sunLight.shadow.mapSize.set(2048, 2048);
   scene.add(sunLight, sunLight.target);
 
-  let road = null, roadGroup = null, ground = null, weather = null, weatherKey = "", sceneId = null, sunDisc = null;
+  let road = null, roadGroup = null, ground = null, weather = null, weatherKey = "", sceneId = null, dome = null;
   const riders = new Map();
   let move = null; // changement de cadrage en cours : {from, to, start}
   let follow = ""; // "" (tout le parcours), "peloton" ou "tete"
@@ -1600,16 +1606,10 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     hemi.groundColor.set(mood.hemiGround);
     hemi.intensity = mood.hemi;
     if (scene.background && scene.background.isTexture) scene.background.dispose();
-    scene.background = skyTexture(mood.sky);
-    scene.fog = new THREE.Fog(mood.fog, reach * 4, reach * 9);
-    if (sunDisc) { scene.remove(sunDisc); sunDisc.material.map.dispose(); sunDisc.material.dispose(); sunDisc = null; }
-    if (mood.sunDisc) { // le disque du soleil, très loin dans sa direction (hors de la brume)
-      const d = new THREE.Vector3(...dir).normalize();
-      sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(mood.sunDisc), fog: false, depthWrite: false }));
-      sunDisc.position.set(center.x + d.x * 300, d.y * 300, center.z + d.z * 300);
-      sunDisc.scale.setScalar(70);
-      scene.add(sunDisc);
-    }
+    scene.background = mood.dome ? new THREE.Color(mood.fog) : skyTexture(mood.sky);
+    scene.fog = new THREE.Fog(mood.fog, reach * (mood.dome ? 2.6 : 4), reach * 9);
+    if (dome) { scene.remove(dome); dispose(dome); dome = null; }
+    if (mood.dome) scene.add(dome = skyDome(mood));
   }
 
   function addTag(text, s, lane, cls, height = 0.05) {
@@ -1761,6 +1761,8 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
       camera.position.lerpVectors(move.from.position, move.to.position, e);
       if (f >= 1) move = null;
     }
+    if (dome) dome.position.copy(camera.position); // le ciel reste toujours aussi loin
+    if (road.place) road.place.party = list.some((r) => r.p >= road.data.n); // un coureur a passé la ligne : la fête
     if (road.decor) road.decor.update(animate ? t : 0); // les spectateurs sautillent
     controls.update();
     renderer.render(scene, camera);

@@ -1,4 +1,5 @@
 import gzip
+import re
 import json
 import threading
 import time
@@ -268,6 +269,11 @@ def test_http_server_serves_the_page_and_the_api():
                 assert "javascript" in res.headers["Content-Type"] and "immutable" in res.headers["Cache-Control"]
         # les fichiers du jeu : revérifiés à chaque visite (jamais une ancienne version), sans retélécharger s'ils
         # n'ont pas changé
+        # les fichiers de la vue 3D s'importent l'un l'autre : chacun doit être servi (liste dans online/server.py)
+        for script in ("board3d.js", "lieux.js", "formes.js"):
+            with urllib.request.urlopen(f"{base}/{script}") as res:
+                for name in re.findall(r'from "\./([\w.]+)"', res.read().decode()):
+                    assert urllib.request.urlopen(f"{base}/{name}").status == 200
         with urllib.request.urlopen(base + "/app.js") as res:
             plain, etag = res.read(), res.headers["ETag"]
             assert res.headers["Cache-Control"] == "no-cache" and res.headers["Content-Encoding"] is None
