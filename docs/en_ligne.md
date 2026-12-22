@@ -59,7 +59,7 @@ qui rejoint avec le code.
   rouge » 10 cases avant (un décor, sans effet sur le jeu, sur tous les parcours) ; l'Île d'Aix a son décor : la mer, des plages, une
   forêt, un village, un petit port, un coucher de soleil sur la mer, deux phares (le faisceau tournant de l'un devient rouge derrière le panneau de verre de l'autre), un camping, un fort, des voiliers, un bac qui vient au port et repart, le fort Boyard au large, des invités de mariage
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
-  et le sprinteur reconnaissables, l'aspiration et les chutes visibles,
+  et le sprinteur reconnaissables (bande claire et roues à rayons ; épaules claires, roues hautes et mains en bas du guidon), l'aspiration et les chutes visibles,
   au clic sur « Fatigue », ceux qui prennent une carte Fatigue en rouge avec un halo, et la météo animée. Clic gauche = déplacer, clic molette (ou droit) = tourner,
   molette = zoom ; les caméras peloton, tête de course et tous les coureurs suivent le groupe. La météo y
   est en 3D : nuage, pluie, éclaboussures et route mouillée ; filets de vent et manche à air

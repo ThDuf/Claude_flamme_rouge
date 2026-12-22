@@ -22,7 +22,7 @@ const FLAME_BEFORE = 10; // l'arche de la flamme rouge, à 10 cases de l'arrivé
 const ARCH_HEIGHT = 1.75, ARCH_BANNER = 0.42; // au-dessus des coureurs et de leur étiquette
 const ROAD_EDGE = "#e2e8f0", LANE_LINE = "#64748b", SQUARE_LINE = "#2a3444";
 const CURRENT_RING = "#fde047", CRASH_MARK = "#ff4d4f";
-const WHEEL = "#1e293b", FRAME = "#cbd5e1", SKIN = "#f1c27d";
+const WHEEL = "#1e293b", FRAME = "#cbd5e1";
 const WALL_SHADE = 0.55; // les côtés de la route, plus sombres que le dessus
 // le terrain (voir class Terrain)
 const ROAD_BORDER = 0.22; // la bordure fine sous la chaussée (plus profonde seulement si le terrain est plus bas)
@@ -91,17 +91,18 @@ function dispose(group) {
   });
 }
 
-// une seule géométrie à partir de plusieurs pièces de couleur unie : [géométrie, matrice, couleur]. La carte
+// une seule géométrie à partir de plusieurs pièces : [géométrie, matrice, couleur] (null : déjà peinte). La carte
 // graphique dessine alors le tout en une fois au lieu d'une fois par pièce.
 function mergeParts(list) {
   const position = [], normal = [], color = [];
   for (const [geometry, matrix, paint] of list) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (matrix) g.applyMatrix4(matrix);
-    const c = new THREE.Color(paint);
+    const c = paint && new THREE.Color(paint);
     for (const v of g.attributes.position.array) position.push(v);
     for (const v of g.attributes.normal.array) normal.push(v);
-    for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r, c.g, c.b);
+    if (!c) for (const v of g.attributes.color.array) color.push(v);
+    else for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r, c.g, c.b);
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
@@ -745,31 +746,26 @@ function checkerTexture() {
 
 const BB = [0, 0.1]; // le pédalier
 const CRANK = 0.045; // longueur d'une manivelle
-const THIGH = 0.12, SHIN = 0.125;
-const HANDS = [0.115, 0.235];
+const THIGH = 0.107, SHIN = 0.105, ARM = 0.063; // cuisse, tibia ; bras et avant-bras de même longueur
+const ANKLE = [-0.016, 0.026]; // la cheville, par rapport à la pédale (le pied est posé dessus)
+const HIP_Z = 0.026, FOOT_Z = 0.042, SHOULDER_Z = 0.043, HAND_Z = 0.045; // écartement des membres
 const WHEEL_R = 0.085;
 const CADENCE = 2.2 * Math.PI * 2; // tours de pédalier par case parcourue (× 2π)
-const POSES = { // hanche, épaules et tête (par rapport aux épaules), dans le repère du vélo
-  rouleur: { hip: [-0.035, 0.245], shoulder: [0.072, 0.34], head: [0.028, 0.05] },
-  sprinteur: { hip: [-0.03, 0.235], shoulder: [0.088, 0.3], head: [0.028, 0.05] },
-  danseuse: { hip: [0.015, 0.29], shoulder: [0.105, 0.35], head: [0.028, 0.05] },
+const HOODS = [0.142, 0.252], DROPS = [0.136, 0.206]; // les mains sur les cocottes, ou en bas du guidon
+const POSES = { // hanche, épaules, tête (par rapport aux épaules) et mains, dans le repère du vélo
+  rouleur: { hip: [-0.035, 0.262], shoulder: [0.07, 0.345], head: [0.03, 0.052], hands: HOODS },
+  sprinteur: { hip: [-0.032, 0.257], shoulder: [0.082, 0.308], head: [0.034, 0.046], hands: DROPS },
+  danseuse: { hip: [0.012, 0.288], shoulder: [0.102, 0.358], head: [0.03, 0.05], hands: HOODS },
   // recherche de vitesse : les fesses en arrière, le buste à plat, la poitrine sur le guidon, la tête basse
-  descente: { hip: [-0.06, 0.252], shoulder: [0.112, 0.252], head: [0.04, 0.03] },
+  descente: { hip: [-0.06, 0.264], shoulder: [0.09, 0.268], head: [0.042, 0.03], hands: DROPS },
 };
-const SHORTS = "#111827";
+const SHORTS = "#111827", GLOVE = "#1f2937", LENS = "#0b1220", RUBBER = "#1b2230", STEEL = "#aab6c5";
 const DUST = "#eadcb8";
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const TIRED_COLOR = new THREE.Color(TIRED);
 
 const parts = {
-  wheel: new THREE.TorusGeometry(WHEEL_R, 0.012, 6, 22),
-  spoke: new THREE.BoxGeometry(WHEEL_R * 2, 0.006, 0.006),
-  tube: new THREE.CylinderGeometry(0.009, 0.009, 1, 6),
-  limb: new THREE.CylinderGeometry(0.019, 0.016, 1, 8),
-  joint: new THREE.SphereGeometry(0.02, 8, 6),
-  torso: new THREE.CapsuleGeometry(0.05, 0.12, 4, 10),
-  head: new THREE.SphereGeometry(0.04, 14, 10),
-  helmet: new THREE.SphereGeometry(0.048, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  glasses: new THREE.BoxGeometry(0.018, 0.014, 0.07),
+  tube: new THREE.CylinderGeometry(0.0085, 0.0085, 1, 8),
   saddle: (() => { // une selle : large à l'arrière, fine au bec
     const shape = new THREE.Shape();
     shape.moveTo(-0.035, -0.022);
@@ -777,13 +773,11 @@ const parts = {
     shape.lineTo(0.02, 0.009);
     shape.quadraticCurveTo(0.04, 0, 0.02, -0.009);
     shape.closePath();
-    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelSize: 0.004,
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: true, bevelSize: 0.004,
                                                   bevelThickness: 0.004, bevelSegments: 2 });
     g.rotateX(-Math.PI / 2); // à plat, le bec vers +x
     return g;
   })(),
-  crank: new THREE.BoxGeometry(CRANK, 0.008, 0.008),
-  pedal: new THREE.BoxGeometry(0.03, 0.008, 0.03),
   drop: (() => { const g = new THREE.SphereGeometry(0.01, 8, 6); g.scale(1, 1.6, 1); return g; })(), // goutte allongée
   shadow: new THREE.CircleGeometry(0.24, 20), // ombre et anneaux au sol, à la taille des coureurs
   ring: new THREE.RingGeometry(0.3, 0.37, 28),
@@ -791,7 +785,7 @@ const parts = {
   wake: (() => { const g = new THREE.ConeGeometry(0.17, 0.9, 18, 1, true); g.rotateZ(Math.PI / 2); g.translate(-0.55, 0.22, 0); return g; })(),
 };
 
-// place un cylindre (ou un membre) de a à b ; `width` épaissit sans allonger
+// place un cylindre de a à b ; `width` épaissit sans allonger
 function stretch(mesh, a, b, width = 1) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const length = dir.length();
@@ -800,34 +794,170 @@ function stretch(mesh, a, b, width = 1) {
   mesh.quaternion.setFromUnitVectors(Y_AXIS, dir.normalize());
 }
 
-// les pièces d'un vélo qui ne bougent pas l'une par rapport à l'autre, fusionnées une fois pour tous les coureurs :
-// la roue et ses rayons, le cadre avec la selle et le guidon, le pédalier, la tête avec ses lunettes
-const PAINTED = new THREE.MeshLambertMaterial({ vertexColors: true });
+// pose un membre en a, tourné vers b, sans jamais vriller : son côté z reste sur le côté du coureur. Son x regarde
+// alors le ventre pour un membre qui monte (le buste), et l'arrière pour un membre qui descend (le mollet)
+const AIM = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4() };
+function aim(mesh, a, b) {
+  const { x, y, z, m } = AIM;
+  y.subVectors(b, a).normalize();
+  z.set(0, 0, 1).addScaledVector(y, -y.z).normalize();
+  x.crossVectors(y, z);
+  mesh.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z));
+  mesh.position.copy(a);
+}
+
+// un volume arrondi autour de l'axe y : des anneaux [y, rayon en x, rayon en z, décalage en x], fermé aux deux
+// bouts, peint case par case par `paint(anneau, angle)` (angle 0 : vers +x ; ±π/2 : les côtés)
+function loft(rings, paint, sides = 12) {
+  const position = [], index = [], color = [], n = rings.length;
+  for (const [y, rx, rz, x = 0] of rings) {
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      position.push(x + Math.cos(a) * rx, y, Math.sin(a) * rz);
+    }
+  }
+  for (const k of [0, n - 1]) position.push(rings[k][3] || 0, rings[k][0], 0); // le milieu des deux bouts
+  const c = new THREE.Color();
+  const face = (ids, ring, i) => {
+    const a = ((i + 0.5) / sides) * Math.PI * 2;
+    c.set(paint(ring, a > Math.PI ? a - Math.PI * 2 : a));
+    index.push(...ids);
+    ids.forEach(() => color.push(c.r, c.g, c.b));
+  };
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides, top = (n - 1) * sides;
+    face([n * sides, i, j], 0, i);
+    for (let k = 0; k < n - 1; k++) {
+      const a = k * sides + i, b = k * sides + j;
+      face([a, a + sides, b + sides, a, b + sides, b], k, i);
+    }
+    face([n * sides + 1, top + j, top + i], n - 2, i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals(); // lisse, avant de séparer les faces pour les peindre
+  const out = g.toNonIndexed();
+  out.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  return out;
+}
+
+// Les pièces qui ne bougent pas l'une par rapport à l'autre sont fusionnées, une fois pour tous les coureurs :
+// les roues et le pédalier (les mêmes pour tous), le vélo et la tenue (un jeu par équipe, type et couleur de peau).
+const PAINTED = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: "#3a4250" });
 PAINTED.userData.shared = true;
-const bikeParts = (() => {
-  const at = (x, y, z, turn = 0) => new THREE.Matrix4().makeRotationZ(turn).setPosition(x, y, z);
-  const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-  const tube = (a, b) => {
-    const o = new THREE.Object3D();
-    stretch(o, a, b);
-    o.updateMatrix();
-    return [parts.tube, o.matrix, FRAME];
-  };
-  return {
-    wheel: mergeParts([[parts.wheel, null, WHEEL],
-                       ...[0, Math.PI / 3, (2 * Math.PI) / 3].map((a) => [parts.spoke, at(0, 0, 0, a), FRAME])]),
-    frame: mergeParts([
-      tube(v(-0.12, 0.097), v(0, 0.1)), tube(v(0, 0.1), v(-0.035, 0.235)), tube(v(-0.035, 0.215), v(0.095, 0.215)),
-      tube(v(0, 0.1), v(0.095, 0.215)), tube(v(0.095, 0.215), v(0.12, 0.097)), tube(v(0.095, 0.215), v(0.11, 0.24)),
-      tube(v(-0.12, 0.097), v(-0.035, 0.215)),
-      tube(v(0.115, 0.24, -0.05), v(0.115, 0.24, 0.05)), // le guidon
-      [parts.saddle, at(-0.035, 0.232, 0), WHEEL]]), // en haut de la tige de selle
-    cranks: mergeParts([1, -1].flatMap((side) => [ // les deux manivelles, à l'opposé l'une de l'autre
-      [parts.crank, at((side * CRANK) / 2, 0, side * 0.03), FRAME], [parts.pedal, at(side * CRANK, 0, side * 0.045), WHEEL]])),
-    head: mergeParts([[parts.head, null, SKIN], [parts.glasses, at(0.036, 0.004, 0), WHEEL]]),
-  };
-})();
-for (const g of [...Object.values(parts), ...Object.values(bikeParts)]) g.userData.shared = true;
+const share = (set) => { for (const g of Object.values(set)) g.userData.shared = true; return set; };
+const at = (x, y, z, turn = 0) => new THREE.Matrix4().makeRotationZ(turn).setPosition(x, y, z);
+const vec = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+const rod = (a, b, paint, width = 1) => { // un tube du cadre
+  const o = new THREE.Object3D();
+  stretch(o, a, b, width);
+  o.updateMatrix();
+  return [parts.tube, o.matrix, paint];
+};
+const disc = (radius, depth, sides = 18) => new THREE.CylinderGeometry(radius, radius, depth, sides).rotateX(Math.PI / 2);
+
+const bikeParts = share({
+  // roues du rouleur : jante fine et rayons ; du sprinteur : jante haute, profilée, à cinq bâtons
+  wheelR: mergeParts([
+    [new THREE.TorusGeometry(WHEEL_R, 0.0085, 8, 32), null, RUBBER],
+    [new THREE.TorusGeometry(WHEEL_R - 0.011, 0.005, 6, 32), null, STEEL],
+    ...Array.from({ length: 6 }, (_, i) => [new THREE.BoxGeometry(WHEEL_R * 1.75, 0.0028, 0.0028), at(0, 0, 0, (i * Math.PI) / 6), FRAME]),
+    [disc(0.01, 0.03, 10), null, WHEEL]]),
+  wheelS: mergeParts([
+    [new THREE.TorusGeometry(WHEEL_R, 0.0085, 8, 32), null, RUBBER],
+    [new THREE.TorusGeometry(WHEEL_R - 0.02, 0.013, 4, 32).scale(1, 1, 0.45), null, "#64748b"],
+    [new THREE.TorusGeometry(WHEEL_R - 0.01, 0.0045, 6, 32), null, "#e2e8f0"],
+    ...Array.from({ length: 5 }, (_, i) => [new THREE.BoxGeometry(0.056, 0.011, 0.005).translate(0.03, 0, 0), at(0, 0, 0, (i * Math.PI * 2) / 5), "#64748b"]),
+    [disc(0.012, 0.03, 10), null, WHEEL]]),
+  cranks: mergeParts([
+    [disc(0.026, 0.004, 20), at(0, 0, 0.018), STEEL], [disc(0.017, 0.006), at(0, 0, 0.018), WHEEL], // le plateau
+    ...[1, -1].flatMap((side) => [ // les deux manivelles, à l'opposé l'une de l'autre
+      [new THREE.BoxGeometry(CRANK, 0.009, 0.007), at((side * CRANK) / 2, 0, side * 0.027), STEEL],
+      [new THREE.BoxGeometry(0.028, 0.007, 0.026), at(side * CRANK, 0, side * FOOT_Z), WHEEL]])]),
+});
+
+// le cadre aux couleurs de l'équipe : fourche, selle, bidon, chaîne et guidon de course
+function frameOf(team, accent) {
+  const rear = vec(-0.12, 0.097), bb = vec(0, 0.1), seat = vec(-0.034, 0.215), head = vec(0.092, 0.218), low = vec(0.1, 0.19);
+  const side = (v, z) => vec(v.x, v.y, z);
+  const list = [
+    rod(bb, seat, team, 1.05), rod(seat, head, team), rod(bb, low, team, 1.35), rod(vec(0.101, 0.186), vec(0.089, 0.228), accent, 1.25),
+    rod(seat, vec(-0.04, 0.244), WHEEL, 0.8), [parts.saddle, at(-0.036, 0.243, 0), WHEEL], // la tige et la selle
+    rod(vec(0.089, 0.23), vec(0.118, 0.238), WHEEL, 0.9), // la potence
+    rod(vec(0.025, 0.134), vec(0.052, 0.159), accent, 1.7), rod(vec(0.052, 0.159), vec(0.059, 0.1655), WHEEL, 1), // le bidon
+    [disc(0.015, 0.008, 14), at(rear.x, rear.y, 0.018), STEEL], // les pignons, la chaîne et le dérailleur
+    rod(vec(-0.12, 0.111, 0.018), vec(0, 0.125, 0.018), WHEEL, 0.28), rod(vec(-0.117, 0.07, 0.018), vec(0, 0.075, 0.018), WHEEL, 0.28),
+    rod(vec(-0.12, 0.094, 0.02), vec(-0.115, 0.068, 0.02), WHEEL, 0.6),
+  ];
+  for (const z of [-1, 1]) {
+    list.push(rod(side(bb, z * 0.008), side(rear, z * 0.014), team, 0.6), rod(side(seat, z * 0.006), side(rear, z * 0.014), accent, 0.55),
+              rod(vec(0.1, 0.19, z * 0.01), vec(0.12, 0.097, z * 0.013), accent, 0.75), // la fourche
+              rod(vec(0.118, 0.238), vec(0.118, 0.238, z * HAND_Z), WHEEL, 0.75));
+    const curve = new THREE.CatmullRomCurve3([[0.118, 0.238], [0.139, 0.237], [0.151, 0.219], [0.142, 0.201], [0.116, 0.198]]
+      .map(([x, y]) => vec(x, y, z * HAND_Z)));
+    list.push([new THREE.TubeGeometry(curve, 12, 0.0068, 6), null, WHEEL],
+              rod(vec(0.135, 0.238, z * HAND_Z), vec(0.15, 0.254, z * HAND_Z), WHEEL, 0.85)); // la cocotte
+  }
+  return mergeParts(list);
+}
+
+// le coureur. Rouleur : bande claire sur la poitrine, casque ajouré ; sprinteur : trapu, épaules et manches claires,
+// casque profilé. `accent` : la deuxième couleur du maillot, lisible sur celle de l'équipe
+function kitOf(team, accent, skin, sprinter) {
+  const w = sprinter ? 1.16 : 1; // largeur d'épaules
+  const torso = loft([[-0.03, 0.018, 0.022], [-0.021, 0.034, 0.038], [0.002, 0.04, 0.043], [0.022, 0.038, 0.041, -0.002],
+    [0.026, 0.038, 0.041, -0.002], [0.055, 0.038, 0.041 * w, -0.007], [0.082, 0.04, 0.046 * w, -0.008], [0.1, 0.039, 0.05 * w, -0.006],
+    [0.118, 0.035, 0.051 * w, -0.003], [0.134, 0.027, 0.043 * w], [0.146, 0.016, 0.022 * w, 0.002]], (ring, a) => {
+    if (ring < 3) return SHORTS;
+    if (ring === 3) return accent; // l'élastique du maillot
+    if (sprinter) return ring >= 7 ? accent : Math.abs(Math.abs(a) - Math.PI / 2) < 0.5 ? SHORTS : team;
+    return ring === 6 || ring === 7 ? accent : team;
+  }, 16);
+  const bib = [new THREE.BoxGeometry(0.004, 0.034, 0.042), at(-0.0455, 0.055, 0, 0.03), "#f8fafc"]; // le dossard, dans le dos
+  const digits = [-1, 1].map((z) => [new THREE.BoxGeometry(0.004, 0.02, 0.007), at(-0.0465, 0.055, z * 0.008, 0.03), "#111827"]);
+  const helmet = sprinter
+    ? [[new THREE.SphereGeometry(0.045, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.54).scale(1.32, 0.95, 0.98), at(-0.012, 0.006, 0, 0.1), team],
+       [new THREE.SphereGeometry(0.0455, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.33, 0.96, 0.26), at(-0.012, 0.006, 0, 0.1), accent]]
+    : [[new THREE.SphereGeometry(0.045, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.54).scale(1.14, 0.98, 0.98), at(-0.005, 0.006, 0, 0.1), team],
+       ...[-0.5, 0, 0.5].map((tilt) => [new THREE.SphereGeometry(0.0462, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.4).scale(1.1, 0.99, 0.11)
+         .rotateX(tilt), at(-0.005, 0.006, 0, 0.1), SHORTS])]; // les aérations
+  const head = mergeParts([
+    [new THREE.SphereGeometry(0.037, 16, 12).scale(1, 1.12, 0.9), null, skin],
+    [new THREE.SphereGeometry(0.008, 8, 6), at(0.038, -0.009, 0), skin], // le nez
+    [new THREE.SphereGeometry(0.0395, 14, 4, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.4, Math.PI * 0.15).scale(1.03, 1, 0.95), null, LENS],
+    rod(vec(-0.006, -0.02), vec(-0.03, -0.056), skin, 2), // le cou
+    ...helmet]);
+  const sleeve = sprinter ? accent : team;
+  return share({
+    torso: mergeParts([[torso, null, null], bib, ...digits]),
+    head,
+    upperArm: loft([[-0.014, 0.01, 0.01], [-0.006, 0.019, 0.019], [0.012, 0.0205, 0.0205], [0.036, 0.018, 0.018], [0.04, 0.0185, 0.0185],
+      [0.044, 0.0145, 0.0145], [ARM, 0.0135, 0.0135], [ARM + 0.008, 0.008, 0.008]], (ring) => (ring < 3 ? sleeve : ring === 3 ? team : skin), 10),
+    foreArm: loft([[-0.01, 0.007, 0.007], [0, 0.0135, 0.0135], [0.02, 0.0145, 0.0145], [0.045, 0.0105, 0.0105], [0.049, 0.013, 0.013],
+      [0.062, 0.016, 0.0145], [0.074, 0.013, 0.012], [0.08, 0.006, 0.006]], (ring) => (ring < 3 ? skin : GLOVE), 10),
+    thigh: loft([[-0.02, 0.014, 0.014], [-0.01, 0.027, 0.024], [0.015, 0.031, 0.027], [0.05, 0.028, 0.025], [0.066, 0.025, 0.0235], [0.071, 0.0255, 0.024],
+      [0.075, 0.022, 0.021], [THIGH - 0.008, 0.019, 0.0185], [THIGH + 0.006, 0.0165, 0.016], [THIGH + 0.014, 0.008, 0.008]],
+    (ring) => (ring < 4 ? SHORTS : ring === 4 ? team : skin), 12),
+    shin: loft([[-0.012, 0.009, 0.009], [-0.002, 0.0165, 0.016], [0.018, 0.0175, 0.017, 0.003], [0.038, 0.019, 0.017, 0.006], [0.058, 0.0145, 0.014, 0.003],
+      [0.07, 0.012, 0.0115], [0.074, 0.0135, 0.013], [SHIN - 0.004, 0.012, 0.0115], [SHIN + 0.006, 0.008, 0.008]],
+    (ring) => (ring < 5 ? skin : "#f8fafc"), 12), // le mollet à l'arrière, la chaussette blanche
+    shoe: mergeParts([[new THREE.SphereGeometry(0.02, 12, 8).scale(1.75, 0.72, 0.78), at(0.004, 0.018, 0), accent],
+                      [new THREE.BoxGeometry(0.058, 0.006, 0.024), at(0.004, 0.007, 0), SHORTS]]),
+    frame: frameOf(team, accent),
+  });
+}
+
+const kits = new Map(); // gardées pour toutes les courses : quelques équipes, jamais plus
+function kitFor(team, sprinter, skin) {
+  const key = `${team} ${sprinter} ${skin}`;
+  if (!kits.has(key)) {
+    const c = new THREE.Color(team), light = 0.21 * c.r + 0.72 * c.g + 0.07 * c.b;
+    kits.set(key, kitOf(team, light > 0.55 ? "#1e293b" : "#f8fafc", skin, sprinter));
+  }
+  return kits.get(key);
+}
+share(parts);
 
 // le genou : à distance THIGH de la hanche et SHIN du pied, toujours vers l'avant
 function knee(hip, foot) {
@@ -838,17 +968,22 @@ function knee(hip, foot) {
   return [hip[0] + a * ux - h * uy, hip[1] + a * uy + h * ux];
 }
 
+// le coude : à distance ARM de l'épaule et de la main, plié vers l'arrière, le bas et l'extérieur
+function elbowOf(top, hand, side) {
+  const along = hand.clone().sub(top), d = Math.min(along.length(), ARM * 2 - 1e-3);
+  along.normalize();
+  const out = vec(-0.5, -0.6, side * 0.55);
+  out.addScaledVector(along, -out.dot(along)).normalize();
+  return top.clone().addScaledVector(along, d / 2).addScaledVector(out, Math.sqrt(ARM * ARM - (d * d) / 4));
+}
+
 class RiderView {
   constructor(r, colors) {
-    const fill = new THREE.Color(colors.fill[r.team]);
     this.sprinter = r.name.endsWith("S");
     this.base = this.sprinter ? POSES.sprinteur : POSES.rouleur;
-    this.pose = { hip: [...this.base.hip], shoulder: [...this.base.shoulder], head: [...this.base.head] };
-    const lambert = (color) => new THREE.MeshLambertMaterial({ color });
-    const team = lambert(fill), skin = lambert(SKIN);
-    const shorts = lambert(SHORTS);
-    this.teamMat = team;
-    this.teamColor = fill.clone();
+    this.pose = Object.fromEntries(Object.entries(this.base).map(([key, p]) => [key, [...p]]));
+    const kit = kitFor(colors.fill[r.team], this.sprinter, SKINS[(r.team + (this.sprinter ? 2 : 0)) % SKINS.length]);
+    this.skin = new THREE.MeshLambertMaterial({ vertexColors: true }); // la tenue et la peau : à lui, il peut rougir
 
     this.group = new THREE.Group(); // à la place du coureur sur la route, tourné vers l'arrivée
     this.slope = new THREE.Group(); // penché comme la route : vélo, coureur, ombre et anneaux suivent la pente
@@ -862,32 +997,20 @@ class RiderView {
 
     // le vélo : deux roues, le cadre (selle et guidon compris), le pédalier
     this.wheels = [-0.12, 0.12].map((x) => {
-      const w = new THREE.Mesh(bikeParts.wheel, PAINTED);
+      const w = new THREE.Mesh(this.sprinter ? bikeParts.wheelS : bikeParts.wheelR, PAINTED);
       w.position.set(x, WHEEL_R + 0.012, 0);
       return w;
     });
     this.crankSet = new THREE.Mesh(bikeParts.cranks, PAINTED);
     this.crankSet.position.set(BB[0], BB[1], 0);
-    this.bike.add(...this.wheels, new THREE.Mesh(bikeParts.frame, PAINTED), this.crankSet);
+    this.bike.add(...this.wheels, new THREE.Mesh(kit.frame, PAINTED), this.crankSet);
 
-    // le coureur : buste, tête, casque, lunettes, bras, jambes
-    this.torso = new THREE.Mesh(parts.torso, team);
-    this.torso.userData.width = this.sprinter ? 1.18 : 1;
-    this.head = new THREE.Group();
-    this.head.add(new THREE.Mesh(bikeParts.head, PAINTED));
-    const helmet = new THREE.Mesh(parts.helmet, team);
-    helmet.position.y = 0.004;
-    helmet.scale.set(1.08, 0.85, 0.92);
-    this.head.add(helmet);
-    this.neck = new THREE.Mesh(parts.limb, skin);
-    this.body.add(this.torso, this.head, this.neck);
-    this.arms = [-1, 1].map(() => { const m = new THREE.Mesh(parts.limb, team); this.body.add(m); return m; });
-    this.legs = [-1, 1].map((side) => {
-      const thigh = new THREE.Mesh(parts.limb, shorts), shin = new THREE.Mesh(parts.limb, skin);
-      const joint = new THREE.Mesh(parts.joint, skin);
-      this.body.add(thigh, shin, joint);
-      return { side, thigh, shin, joint };
-    });
+    // le coureur : buste, tête (cou, casque et lunettes compris), bras et jambes articulés
+    const piece = (geometry) => { const m = new THREE.Mesh(geometry, this.skin); this.body.add(m); return m; };
+    this.torso = piece(kit.torso);
+    this.head = piece(kit.head);
+    this.arms = [-1, 1].map((side) => ({ side, upper: piece(kit.upperArm), fore: piece(kit.foreArm) }));
+    this.legs = [-1, 1].map((side) => ({ side, thigh: piece(kit.thigh), shin: piece(kit.shin), shoe: piece(kit.shoe) }));
     this.model.traverse((o) => { o.castShadow = true; });
 
     // l'ombre, l'anneau (celui qui choisit ; rouge à terre), l'étiquette
@@ -967,7 +1090,7 @@ class RiderView {
     // en danseuse dans les montées, écrasé sur le guidon dans les descentes, même à l'arrêt (on voit le relief)
     const target = square.kind === "A" ? POSES.danseuse : square.kind === "D" ? POSES.descente : this.base;
     const k = Math.min(1, dt * 6); // la posture change en douceur
-    for (const key of ["hip", "shoulder", "head"]) {
+    for (const key of ["hip", "shoulder", "head", "hands"]) {
       this.pose[key][0] = lerp(this.pose[key][0], target[key][0], k);
       this.pose[key][1] = lerp(this.pose[key][1], target[key][1], k);
     }
@@ -996,11 +1119,15 @@ class RiderView {
     this.tire(!!tired, t);
   }
 
-  // il va prendre une carte Fatigue : maillot qui vire au rouge, halo et anneau rouges qui pulsent
+  // il va prendre une carte Fatigue : le coureur vire au rouge, halo et anneau rouges qui pulsent
   tire(tired, t) {
     const beat = 0.5 + 0.5 * Math.sin(t * 5);
-    this.teamMat.color.copy(this.teamColor);
-    if (tired) this.teamMat.color.lerp(new THREE.Color(TIRED), 0.55 + 0.3 * beat);
+    this.skin.color.set("#ffffff");
+    this.skin.emissive.set("#000000");
+    if (tired) {
+      this.skin.color.lerp(TIRED_COLOR, 0.35 + 0.25 * beat);
+      this.skin.emissive.copy(TIRED_COLOR).multiplyScalar(0.3 + 0.25 * beat);
+    }
     this.halo.visible = this.pulse.visible = tired;
     this.tag.classList.toggle("tired", tired);
     if (!tired) return;
@@ -1013,28 +1140,29 @@ class RiderView {
 
   // le corps dans la posture du moment
   pose3d(rock) {
-    const v = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-    const { hip, shoulder } = this.pose;
+    const { hip, shoulder, head, hands } = this.pose;
     this.bike.rotation.x = rock;
     this.body.rotation.x = rock;
-    stretch(this.torso, v(...hip), v(...shoulder), this.torso.userData.width);
-    this.torso.scale.y /= 0.22; // la capsule mesure 0,22 de haut
-    // la tête posée au bout du buste, un peu au-dessus (le regard vers la route devant), reliée par le cou
-    const head = this.pose.head;
+    const from = vec(...hip), to = vec(...shoulder);
+    aim(this.torso, from, to);
+    this.torso.scale.y = from.distanceTo(to) / 0.134; // la longueur du buste dessiné, des hanches aux épaules
+    // la tête au bout du buste, un peu au-dessus, le regard vers la route devant
     this.head.position.set(shoulder[0] + head[0], shoulder[1] + head[1], 0);
-    this.head.rotation.z = -0.25;
-    stretch(this.neck, v(shoulder[0] - 0.01, shoulder[1] - 0.005), v(this.head.position.x - 0.01, this.head.position.y - 0.02), 0.9);
-    this.arms.forEach((arm, i) => {
-      const z = i ? 0.04 : -0.04;
-      stretch(arm, v(shoulder[0], shoulder[1] - 0.01, z), v(HANDS[0], HANDS[1], z * 1.2), 0.85);
-    });
-    for (const leg of this.legs) {
-      const angle = this.crank + (leg.side > 0 ? 0 : Math.PI);
-      const foot = [BB[0] + Math.cos(angle) * CRANK, BB[1] + Math.sin(angle) * CRANK];
-      const kn = knee(hip, foot), z = leg.side * 0.038;
-      stretch(leg.thigh, v(hip[0], hip[1], z), v(kn[0], kn[1], z), 1.1);
-      stretch(leg.shin, v(kn[0], kn[1], z), v(foot[0], foot[1], z * 1.15), 0.85);
-      leg.joint.position.set(kn[0], kn[1], z);
+    this.head.rotation.z = -0.12;
+    for (const { side, upper, fore } of this.arms) {
+      const top = vec(shoulder[0] - 0.006, shoulder[1] - 0.012, side * SHOULDER_Z * (this.sprinter ? 1.14 : 1));
+      const hand = vec(hands[0], hands[1], side * HAND_Z), elbow = elbowOf(top, hand, side);
+      aim(upper, top, elbow);
+      aim(fore, elbow, hand);
+    }
+    for (const { side, thigh, shin, shoe } of this.legs) {
+      const angle = this.crank + (side > 0 ? 0 : Math.PI);
+      const pedal = [BB[0] + Math.cos(angle) * CRANK, BB[1] + Math.sin(angle) * CRANK];
+      const ankle = [pedal[0] + ANKLE[0], pedal[1] + ANKLE[1]], kn = knee(hip, ankle);
+      const mid = vec(kn[0], kn[1], side * (HIP_Z + 0.007));
+      aim(thigh, vec(hip[0], hip[1], side * HIP_Z), mid);
+      aim(shin, mid, vec(ankle[0], ankle[1], side * FOOT_Z));
+      shoe.position.set(pedal[0], pedal[1], side * FOOT_Z);
     }
   }
 
