@@ -291,8 +291,11 @@ def make_handler(api: Api):
             if etag:
                 self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+                self.wfile.write(data)
+            except ConnectionError:  # la page a été fermée avant la réponse : rien à signaler
+                self.close_connection = True
 
         def _json(self, status: int, payload: dict) -> None:
             data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
