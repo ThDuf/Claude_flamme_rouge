@@ -8,7 +8,7 @@
 // Le décor commun (arbres, spectateurs) évite la mer, les plages, le village et les monuments.
 
 import * as THREE from "three";
-import { bunting, carrelet, church, dinghy, flowerArch, hollyhock, house, mergeParts, parasol, placed, rod, square, towel } from "./formes.js";
+import { bunting, carrelet, church, dinghy, flowerArch, hollyhock, house, mergeParts, oysterRock, parasol, placed, rod, square, towel } from "./formes.js";
 
 const SEA_LEVEL = -0.2; // la mer, un peu sous la plaine
 const SEA_FLOOR = -1.4; // le fond, au large
@@ -79,10 +79,10 @@ const PLACES = {
             [27.5, 21.4], [23.8, 24.4], [12.2, 13.6], [14.5, 11], [16, 4], [14, -3], [6, -4.5], [-2, -4.5],
             [-5.5, -2.6], [-8.4, -0.6], [-9.2, 2.2], [-6.5, 5], [-5.8, 7.5], [-4.2, 10]],
     // les plages : la grande plage de l'ouest (le long de l'arrivée), deux criques au nord, la baie de la grande
-    // diagonale, et le sud de la pointe est (loin de la route, qui est là en haut de la montée)
+    // diagonale, et la petite plage du camping, au pied des phares
     beaches: [{ from: [-3.5, 11.5], to: [-3.5, 29], r: 3 }, { from: [-3.5, 29], to: [-4.4, 34.5], r: 2.5 },
               { from: [2.6, 38.9], to: [5.4, 38.9], r: 1.5 }, { from: [24.6, 43.4], to: [26.8, 43.4], r: 1.3 },
-              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }, { from: [36, 23.4], to: [47.5, 26.4], r: 2 }],
+              { from: [11.5, 13.5], to: [24, 24.5], r: 3 }, { from: [-6.4, -2.2], to: [-9, 1.8], r: 2.8 }],
     // des petites falaises de roche qui tombent dans la mer, tout le long de la côte nord (sauf les criques)
     cliffs: [{ from: [-5.1, 35.6], to: [-3.6, 39.4], r: 1.2 }, { from: [-3.6, 39.4], to: [1.2, 40.2], r: 1.2 },
              { from: [7, 39.8], to: [10.6, 42.2], r: 1.3 }, { from: [10.6, 42.2], to: [17, 43.5], r: 1.3 },
@@ -95,11 +95,13 @@ const PLACES = {
     // sa place, devant l'église, donne sur la route
     villages: [{ rects: [[8.9, 1.2, 13.6, 11], [1.6, 2.4, 5.6, 10.6]], church: [11.6, 6.6], square: [9.9, 6.6] }],
     // des carrelets (cabanes de pêcheurs sur pilotis) : le point de la côte d'où part la passerelle
-    carrelets: [{ at: [15.4, 8.4], wall: "#8fb3c4" }, { at: [16, 4.6], wall: "#d9cdb2" }, { at: [15.4, 0.6], wall: "#a9c29b" },
-                { at: [33, 22.2], wall: "#d99a7c" }],
-    // les affaires de plage : parasols, serviettes et barques, sur les grandes plages
-    seaside: [{ from: [-3.6, 13], to: [-3.6, 28], parasols: 11, boats: 2 }, { from: [13.4, 15], to: [23, 23.6], parasols: 6, boats: 2 },
-              { from: [37, 23.6], to: [46, 26], parasols: 4, boats: 1 }],
+    carrelets: [{ at: [16, 4.6], wall: "#d9cdb2" }, { at: [33, 22.2], wall: "#d99a7c" }, { at: [39, 23.6], wall: "#8fb3c4" },
+                { at: [45, 25.2], wall: "#a9c29b" }],
+    // les affaires de plage : parasols, serviettes et barques ; `gap` : l'écart entre deux parasols
+    seaside: [{ from: [-3.6, 13], to: [-3.6, 28], parasols: 6, boats: 1, gap: 1.8 }, { from: [13.4, 15], to: [23, 23.6], parasols: 6, boats: 2, gap: 1 },
+              { from: [-6.2, -2.2], to: [-8.8, 1.9], parasols: 12, boats: 1, gap: 0.78, towels: 2 }],
+    // des rochers couverts d'huîtres, à moitié dans l'eau, aux deux bouts de la grande plage
+    oysters: [{ from: [-4.9, 9.2], to: [-4.1, 11.8], rocks: 13 }, { from: [-5, 31.6], to: [-5.3, 34.8], rocks: 13 }],
     // deux phares proches, blancs en bas et rouges en haut, sur la pointe : l'un a sa lanterne, l'autre un réflecteur rouge
     lighthouses: [{ at: [-5.4, 4.4], light: true }, { at: [-6.8, 2.8], light: false }],
     // des tentes de camping au pied des phares, juste avant le départ
@@ -324,7 +326,7 @@ class Place {
     const group = new THREE.Group();
     if (this.def.newlyweds) this.wedding = this.weddingSpot(road); // avant le village, qui leur laisse la place
     if (this.coast) group.add(this.sea(T, step), this.foam());
-    if (this.def.seaside || this.def.carrelets) group.add(this.seaside(T));
+    if (this.def.seaside || this.def.carrelets || this.def.oysters) group.add(this.seaside(T));
     if (this.coast && this.def.cliffs) group.add(this.boulders());
     for (const v of this.def.villages || []) group.add(this.village(v, T));
     this.lights = [];
@@ -441,24 +443,33 @@ class Place {
     position.needsUpdate = color.needsUpdate = true;
   }
 
-  // sur les plages : parasols, serviettes et barques, au sec et loin de la route ; au bord : les carrelets
+  // sur les plages : parasols, serviettes et barques, au sec et loin de la route ; au bord : les rochers à huîtres et
+  // les carrelets
   seaside(T) {
     const parts = [];
-    (this.def.seaside || []).forEach(({ from, to, parasols, boats }, n) => {
+    (this.def.seaside || []).forEach(({ from, to, parasols, boats, gap, towels = 1 }, n) => {
       const spots = [];
-      for (let k = 0; k < 400 && spots.length < parasols + boats; k++) {
+      for (let k = 0; k < 1500 && spots.length < parasols + boats; k++) {
         const f = rnd(k * 1.7 + n * 31), px = lerp(from[0], to[0], f) + (rnd(k * 2.9 + n) - 0.5) * 4, py = lerp(from[1], to[1], f) + (rnd(k * 3.7 + n) - 0.5) * 4;
         const d = this.land(px, py), boat = spots.length >= parasols;
         if (d < (boat ? 0.45 : 0.8) || d > (boat ? 0.9 : 2.3) || this.beach(px, py) < 0.85 || T.nearAt(px, -py) < 0.9) continue;
-        if (spots.some((s) => Math.hypot(s[0] - px, s[1] - py) < 1)) continue;
+        if (spots.some((s) => Math.hypot(s[0] - px, s[1] - py) < gap)) continue;
+        if ((this.def.lighthouses || []).some((l) => Math.hypot(l.at[0] - px, l.at[1] - py) < 1.1) || (this.def.tents || []).some((q) => Math.hypot(q.at[0] - px, q.at[1] - py) < 0.9)) continue;
         spots.push([px, py]);
         const y = T.at(px, -py), turn = rnd(k * 5.1) * Math.PI * 2, pick = (list, q) => list[Math.floor(rnd(k * q) * list.length)];
         if (boat) { parts.push(...placed(dinghy(pick(["#2563a8", "#b91c1c", "#0f766e", "#e8e2d2"], 6.1)), px, y - 0.02, -py, turn, 1, 0.05)); continue; }
         parts.push(...placed(parasol(...pick(PARASOLS, 4.3)), px, y, -py, turn, 1, 0.16));
-        for (let q = 0; q < 1 + Math.round(rnd(k * 7.3)); q++) { // une ou deux serviettes, au pied
-          const a = turn + 1.2 + q * 2.4, tx = px + Math.cos(a) * 0.36, tz = -py + Math.sin(a) * 0.36;
+        for (let q = 0; q < towels + Math.round(rnd(k * 7.3)); q++) { // les serviettes, au pied
+          const a = turn + 1.2 + q * 2.1, tx = px + Math.cos(a) * 0.36, tz = -py + Math.sin(a) * 0.36;
           parts.push(...placed(towel(...pick(PARASOLS, 8.9 + q)), tx, T.at(tx, tz) + 0.01, tz, turn));
         }
+      }
+    });
+    (this.def.oysters || []).forEach(({ from, to, rocks }, n) => {
+      for (let k = 0; k < rocks; k++) { // le long du bord, de part et d'autre de l'eau
+        const seed = n * 57 + k * 3.3, f = (k + rnd(seed)) / rocks, { at } = this.shore(lerp(from[0], to[0], f), lerp(from[1], to[1], f));
+        const px = at[0] + (rnd(seed * 1.9) - 0.6) * 1.3, py = at[1] + (rnd(seed * 2.7) - 0.5) * 0.5, size = 0.2 + rnd(seed * 3.9) * 0.24;
+        parts.push(...placed(oysterRock(size, seed, rnd), px, Math.max(T.at(px, -py), SEA_LEVEL - 0.1) + size * 0.2, -py, rnd(seed * 4.9) * 6));
       }
     });
     for (const c of this.def.carrelets || []) {

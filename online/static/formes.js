@@ -140,6 +140,25 @@ export function dinghy(color) {
           box(0.34, 0.02, 0.07, 0, 0.21, 0.08, "#c9a26b"), box(0.32, 0.02, 0.07, 0, 0.21, -0.2, "#c9a26b")];
 }
 
+// un rocher sombre couvert d'huîtres : des coquilles grises et rugueuses, certaines ouvertes sur leur nacre
+export function oysterRock(size, seed, rnd) {
+  const flat = [1.15, 0.72, 1], parts = [[new THREE.DodecahedronGeometry(size, 0).scale(...flat), null, rnd(seed * 1.3) < 0.5 ? "#57524a" : "#4b4a45"]];
+  const o = new THREE.Object3D(), count = Math.round(10 + size * 34);
+  for (let i = 0; i < count; i++) {
+    const s = seed * 7.1 + i * 2.3, up = 0.15 + rnd(s) * 0.85, a = i * 2.4 + rnd(s * 1.7), side = Math.sqrt(1 - up * up);
+    const out = new THREE.Vector3(Math.cos(a) * side, up, Math.sin(a) * side);
+    o.position.copy(out).multiply(new THREE.Vector3(...flat)).multiplyScalar(size * 0.9);
+    o.quaternion.setFromUnitVectors(Y_AXIS, out);
+    o.rotateY(rnd(s * 2.9) * 6);
+    o.rotateX((rnd(s * 3.7) - 0.5) * 0.9);
+    const k = 0.042 + rnd(s * 4.3) * 0.026;
+    o.updateMatrix();
+    parts.push([new THREE.IcosahedronGeometry(k, 0).scale(0.8, 0.42, 1.3), o.matrix.clone(), ["#b9b6aa", "#9d9f9c", "#d3cfc2", "#8b9088"][i % 4]]);
+    if (i % 3 === 0) parts.push([new THREE.CylinderGeometry(k * 0.62, k * 0.5, 0.008, 7).scale(0.85, 1, 1.4).translate(0, k * 0.4, 0), o.matrix.clone(), "#f7f3ea"]);
+  }
+  return parts;
+}
+
 // un carrelet : une cabane de pêcheur sur pilotis, sa passerelle vers la terre (−z) et son filet carré au bout d'un mât
 export function carrelet(wall, bridge) {
   const wood = "#8a7358", dark = "#5c4a38", deck = 0.72, out = 0.85;

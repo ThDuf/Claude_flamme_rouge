@@ -269,6 +269,8 @@ def test_http_server_serves_the_page_and_the_api():
                 assert "javascript" in res.headers["Content-Type"] and "immutable" in res.headers["Cache-Control"]
         # les fichiers du jeu : revérifiés à chaque visite (jamais une ancienne version), sans retélécharger s'ils
         # n'ont pas changé
+        for logo, kind in (("logo.svg", "image/svg+xml"), ("logo.png", "image/png")):  # l'icône de l'onglet et du téléphone
+            assert urllib.request.urlopen(f"{base}/{logo}").headers["Content-Type"].startswith(kind) and logo in page
         # les fichiers de la vue 3D s'importent l'un l'autre : chacun doit être servi (liste dans online/server.py)
         for script in ("board3d.js", "lieux.js", "formes.js"):
             with urllib.request.urlopen(f"{base}/{script}") as res:
