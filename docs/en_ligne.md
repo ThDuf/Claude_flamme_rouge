@@ -56,7 +56,7 @@ qui rejoint avec le code.
   (Three.js) avec le relief (le sol suit l'altitude de la route la plus proche, avec des collines plus loin, et des
   montagnes quand la course a beaucoup de dénivelé ; arbres, roche et neige en altitude, spectateurs au bord de la
   route, nombreux au départ, à l'arrivée et dans les montées ; en plein jour, avec une arche à l'arrivée et une « flamme
-  rouge » 10 cases avant (un décor, sans effet sur le jeu) ; l'Île d'Aix a son décor : la mer, des plages, une
+  rouge » 10 cases avant (un décor, sans effet sur le jeu, sur tous les parcours) ; l'Île d'Aix a son décor : la mer, des plages, une
   forêt, un village, un petit port, un coucher de soleil sur la mer, deux phares (le faisceau tournant de l'un devient rouge derrière le panneau de verre de l'autre), un camping, un fort, des voiliers, un bac qui vient au port et repart, le fort Boyard au large, des invités de mariage
   et les mariés à l'arrivée), des coureurs qui pédalent (en danseuse en montée, en roue libre en descente), le rouleur
   et le sprinteur reconnaissables, l'aspiration et les chutes visibles,

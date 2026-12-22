@@ -610,11 +610,10 @@ class Road {
     group.add(lines(edges, ROAD_EDGE), lines(lanes, LANE_LINE), lines(cross, SQUARE_LINE));
     group.add(this.line(n, checkerTexture(), 0.22));
     group.add(this.line(this.data.start, null, START_DEPTH)); // ligne de départ (case 0 sans grille de départ)
-    if (!this.place) { // la flamme rouge avant l'arrivée, et l'arche de l'arrivée (un lieu a son décor à lui)
-      const flame = this.arch(n - FLAME_BEFORE, "FLAMME ROUGE", "#d81e2c", "#ffffff", true);
-      this.finish = this.arch(n, "ARRIVÉE", "#f8fafc", "#111827");
-      for (const arch of [flame, this.finish]) if (arch) group.add(arch);
-    }
+    // la flamme rouge avant l'arrivée, et l'arche de l'arrivée
+    const flame = this.arch(n - FLAME_BEFORE, "FLAMME ROUGE", "#d81e2c", "#ffffff", true);
+    this.finish = this.arch(n, "ARRIVÉE", "#f8fafc", "#111827");
+    for (const arch of [flame, this.finish]) if (arch) group.add(arch);
     return group;
   }
 
