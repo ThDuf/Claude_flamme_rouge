@@ -221,12 +221,14 @@
          sur un téléphone tenu droit, ces onglets font une barre en bas de l'écran, avec le journal et les réglages -->
     <div class="side-tabs">
       <button id="deck-tab" class="deck-tab hidden" aria-controls="deck-panel" aria-expanded="false"
-              title="Voir ou cacher le deck de départ de tes coureurs">🂠 Deck</button>
+              title="Voir ou cacher le deck de départ de tes coureurs"><span class="tab-icon">🂠 </span>Deck</button>
+      <button id="standings-tab" class="deck-tab hidden" aria-controls="standings-panel" aria-expanded="false"
+              title="Voir ou cacher les résultats du Grand Tour"><span class="tab-icon">🏆 </span>Tour</button>
       <button id="tuto-open" class="deck-tab player-only" aria-controls="tuto"
-              title="Revoir les règles de la course">? Règles</button>
-      <button id="log-tab" class="deck-tab phone-only" aria-controls="log" aria-expanded="false">☰ Journal</button>
-      <button id="chat-tab" class="deck-tab player-only hidden" aria-controls="chat" aria-expanded="false">💬 Chat<span id="chat-unread" class="chat-unread hidden"></span></button>
-      <button id="view-tab" class="deck-tab phone-only" aria-controls="view-tools" aria-expanded="false">⚙ Réglages</button>
+              title="Revoir les règles de la course"><span class="tab-icon">? </span>Règles</button>
+      <button id="log-tab" class="deck-tab phone-only" aria-controls="log" aria-expanded="false"><span class="tab-icon">☰ </span>Journal</button>
+      <button id="chat-tab" class="deck-tab player-only hidden" aria-controls="chat" aria-expanded="false"><span class="tab-icon">💬 </span>Chat<span id="chat-unread" class="chat-unread hidden"></span></button>
+      <button id="view-tab" class="deck-tab phone-only" aria-controls="view-tools" aria-expanded="false"><span class="tab-icon">⚙ </span>Réglages</button>
     </div>
     <aside id="deck-panel" class="deck-panel hidden" aria-label="Deck de départ">
       <div class="deck-head">
@@ -236,12 +238,21 @@
       <p class="muted small">Les cartes de chacun de tes coureurs au début de la course.</p>
       <div id="deck-body"></div>
     </aside>
+    <!-- Grand Tour : les résultats en cours du Tour, même place que le deck (un seul des deux à la fois) -->
+    <aside id="standings-panel" class="deck-panel standings-panel hidden" aria-label="Résultats du Tour">
+      <div class="deck-head">
+        <h2 id="standings-title">Résultats du Tour</h2>
+        <button id="standings-close" title="Cacher les résultats" aria-label="Cacher les résultats">✕</button>
+      </div>
+      <div id="standings-body"></div>
+    </aside>
   </main>
 
   <!-- tuto des règles : chaque joueur le voit (et le valide) avant le premier tour de la course ;
        les photos des coureurs sont des captures fixes du jeu (img/), les schémas des phases sont posés par app.js (setupTuto) -->
   <div id="tuto" class="tuto-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tuto-title">
     <div class="tuto card">
+      <div class="tuto-cross"><button id="tuto-cross" title="Fermer les règles" aria-label="Fermer les règles">✕</button></div>
       <h2 id="tuto-title">Avant le départ : les règles</h2>
 
       <!-- trois parties : les decks, les déplacements, les côtes et descentes. Sur un téléphone, une page chacune ;

@@ -371,6 +371,7 @@ function setupTuto() {
     fig.innerHTML = HILL_FIGS[fig.dataset.fig] ? hillSvg(fig.dataset.fig) : figSvg(fig.dataset.fig);
   }
   $("tuto-close").addEventListener("click", closeTuto);
+  $("tuto-cross").addEventListener("click", closeTuto);
   $("tuto-open").addEventListener("click", openTuto);
   TUTO_PHONE.addEventListener("change", () => { // téléphone tourné, fenêtre redimensionnée
     if (!tuto.classList.contains("hidden")) showTutoPage(Number(tuto.dataset.page));
@@ -669,6 +670,35 @@ function renderTourInfo(race) {
     const gc = el("span", { class: "muted" }, "Général : ");
     t.gc.forEach((g, i) => gc.append(i ? " · " : "", riderTag(g.name, g.team), ` ${g.gap || g.time}`));
     box.append(gc);
+  }
+}
+
+// Panneau « Tour » (bord droit) : l'étape en cours, puis les classements, avec les points gagnés dans l'étape
+function renderStandings(race) {
+  const open = !!(race.tour && session.standingsOpen);
+  $("standings-tab").classList.toggle("hidden", !race.tour);
+  $("standings-panel").classList.toggle("hidden", !open);
+  if (!open) return;
+  const t = race.tour, live = t.live, tag = (x) => riderTag(x.name, x.team);
+  const rank = (i) => `${i + 1}.`;
+  const gain = (x) => x.gain ? el("span", { class: "gain", title: "Gagné dans cette étape" }, `+${x.gain}`) : "";
+  const total = (x) => [`${x.points} pts`, gain(x)];
+  $("standings-title").textContent = `Tour · étape ${t.stage}/${t.stages}`;
+  const body = $("standings-body");
+  body.innerHTML = "";
+  const racing = live.arrival.length && live.racing ? ` (${live.racing} encore en course)` : "";
+  body.append(tourTable(`Étape en cours : ${t.name}${racing}`,
+    live.arrival.map((x, i) => [rank(i), tag(x), x.time, x.gap]), "Personne n'a encore passé la ligne."));
+  if (live.tokens.length) body.append(tourTable("Jetons pris dans l'étape", live.tokens.map((x) => [tag(x), x.text])));
+  body.append(tourTable(live.past.length ? `Général après l'étape ${live.past.length}` : "Classement général",
+    live.gc.map((x, i) => [rank(i), tag(x), x.time, x.gap, x.jersey ? jerseyDot(x.jersey) : ""]),
+    "À la fin de la première étape."));
+  body.append(tourTable("Points de Tour", live.teams.map((x, i) =>
+    [rank(i), el("b", { style: `color:${TEAM_TEXT[x.team]}` }, x.label), `${x.points} PT`, gain(x)])));
+  body.append(tourTable("Sprint", live.sprint.map((x, i) => [rank(i), tag(x), ...total(x)])));
+  body.append(tourTable("Montagne", live.mountain.map((x, i) => [rank(i), tag(x), ...total(x)])));
+  if (live.past.length) {
+    body.append(tourTable("Vainqueurs d'étape", live.past.map((x) => [`${x.stage}.`, tag(x), { wide: x.stage_name }])));
   }
 }
 
@@ -1526,6 +1556,7 @@ function renderRace(state, previousVersion, hadRace) {
   // téléphone : pas de bouton grisé sous les cartes ; celui qu'on vient de toucher reste en place jusqu'à la réponse
   action.classList.toggle("idle", action.disabled);
   renderTourInfo(race);
+  renderStandings(race);
   renderLineup(state);
   showChat(!session.watch && state.players.length > 1); // seul dans le salon : personne à qui parler
 
@@ -1720,6 +1751,7 @@ function setSheet(name) {
     if (!PHONE.matches) $("chat-text").focus(); // sur un téléphone, le clavier cacherait les messages
   }
   if (name && session.deckOpen && PHONE.matches) setDeckOpen(false);
+  if (name && session.standingsOpen && PHONE.matches) setStandingsOpen(false);
 }
 
 function setupPhone() {
@@ -1745,11 +1777,21 @@ function setupPhone() {
 
 function setDeckOpen(open) {
   if (open && session.sheet && PHONE.matches) setSheet(null);
+  if (open && session.standingsOpen) setStandingsOpen(false); // les deux panneaux ont la même place
   session.deckOpen = open;
   if (session.state && session.state.race) renderRace(session.state); // filtre la main cachée compris
   $("deck-tab").classList.toggle("on", open);
   $("deck-tab").setAttribute("aria-expanded", open ? "true" : "false");
   store("fr-deck", open ? "1" : "0");
+}
+
+function setStandingsOpen(open) {
+  if (open && session.sheet && PHONE.matches) setSheet(null);
+  if (open && session.deckOpen) setDeckOpen(false);
+  session.standingsOpen = open;
+  if (session.state && session.state.race) renderStandings(session.state.race);
+  $("standings-tab").classList.toggle("on", open);
+  $("standings-tab").setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 async function playCards(names) {
@@ -1852,6 +1894,8 @@ async function start() {
   $("deck-tab").addEventListener("click", () => setDeckOpen(!session.deckOpen));
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1" && !PHONE.matches); // sur un téléphone il couvrirait le plateau
+  $("standings-tab").addEventListener("click", () => setStandingsOpen(!session.standingsOpen));
+  $("standings-close").addEventListener("click", () => setStandingsOpen(false));
   setupPhone();
   DESKTOP.addEventListener("change", () => { // le journal ne s'écrit pas pareil
     if (session.state && session.state.race) renderRace(session.state);
