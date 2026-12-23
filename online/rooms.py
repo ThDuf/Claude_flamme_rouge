@@ -37,8 +37,8 @@ from flamme_rouge.controller import BREAKAWAY, CHOOSE, EXHAUSTION, FINISHED, MOV
 from flamme_rouge.track import BREAKAWAY as BREAKAWAY_TILE
 from flamme_rouge.extensions import EXTENSIONS, METEO, PELOTON
 from flamme_rouge.game import TEAM_MUSCLE, TEAM_PELOTON, TEAM_PLAYER, Game
-from flamme_rouge.stage import format_time
-from flamme_rouge.tour import JERSEY_NAMES, StageResult, Tour, TourStage
+from flamme_rouge.stage import MOUNTAIN, SPRINT, format_time
+from flamme_rouge.tour import JERSEY_NAMES, PODIUM_POINTS, StageResult, Tour, TourStage
 from flamme_rouge.track import Track
 
 TEAM_COLORS = ["rouge", "bleue", "verte", "jaune", "rose", "blanche"]
@@ -724,6 +724,47 @@ class Room:
             "jerseys": [{"jersey": j, "label": JERSEY_NAMES[j], "name": r.name, "team": r.team, "detail": d}
                         for j, r, d in info.get("jerseys", [])],
             "gc": [{"name": r.name, "team": r.team, "time": t, "gap": gap} for r, t, gap in info.get("gc", [])],
+            "live": self._tour_live(),
+        }
+
+    def _tour_live(self) -> dict:
+        """Panneau « Tour » pendant une étape : l'étape en cours (arrivées, jetons), les coureurs dans l'ordre du général
+        avant l'étape avec leurs points, et les équipes ; les points comptent ceux déjà gagnés dans l'étape (`gain`)."""
+        tour, game = self.tour, self.game
+        rider_of = {game.rider_key(r): r for r in game.all_riders}
+
+        def rider(r):
+            return {"name": r.name, "team": r.team}
+
+        def gap(value):
+            return "+" + format_time(value) if value else ""
+
+        def gains(kind):
+            return {game.rider_key(r): p for r, p in game.points[kind].items()}
+
+        sprint, mountain = gains(SPRINT), gains(MOUNTAIN)
+        first = game.stage_time[game.arrived[0]] if game.arrived else 0
+        gc = tour.gc_order()
+        leader = tour.total_time[gc[0]] if gc else 0
+        podium = [0] * tour.num_teams  # le podium de l'étape, à mesure des arrivées
+        for r, p in zip(game.arrived, PODIUM_POINTS):
+            podium[r.team] += p
+        teams = [{"team": t, "label": self.team_label(t), "points": tour.tour_points(t, with_bonus=False) + podium[t],
+                  "gain": podium[t]} for t in range(tour.num_teams)]
+        return {
+            "arrival": [{**rider(r), "time": format_time(game.stage_time[r]), "gap": gap(game.stage_time[r] - first)}
+                        for r in game.arrived],
+            "racing": [rider(r) for r in sorted(game.riders, key=lambda r: (-r.position, r.lane))],
+            "tokens": [{**rider(w.rider), "text": f"{'sprint' if w.kind == SPRINT else 'montagne'} +{w.value}"}
+                       for w in game.token_log],
+            "riders": [{**rider(rider_of[k]), "time": tour.time_text(k) if gc else "",
+                        "gap": gap(tour.total_time[k] - leader) if gc else "", "jersey": tour.jersey_of(k),
+                        "sprint": tour.sprint.get(k, 0) + sprint.get(k, 0), "sprint_gain": sprint.get(k, 0),
+                        "mountain": tour.mountain.get(k, 0) + mountain.get(k, 0),
+                        "mountain_gain": mountain.get(k, 0)} for k in gc or rider_of],
+            "teams": sorted(teams, key=lambda t: -t["points"]),
+            "past": [{"stage": i, "stage_name": res.name, **rider(rider_of[res.order[0]])}
+                     for i, res in enumerate(tour.results, 1)],
         }
 
     def _tour_results_state(self) -> dict:

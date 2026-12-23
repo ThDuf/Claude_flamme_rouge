@@ -371,6 +371,7 @@ function setupTuto() {
     fig.innerHTML = HILL_FIGS[fig.dataset.fig] ? hillSvg(fig.dataset.fig) : figSvg(fig.dataset.fig);
   }
   $("tuto-close").addEventListener("click", closeTuto);
+  $("tuto-cross").addEventListener("click", closeTuto);
   $("tuto-open").addEventListener("click", openTuto);
   TUTO_PHONE.addEventListener("change", () => { // téléphone tourné, fenêtre redimensionnée
     if (!tuto.classList.contains("hidden")) showTutoPage(Number(tuto.dataset.page));
@@ -670,6 +671,104 @@ function renderTourInfo(race) {
     t.gc.forEach((g, i) => gc.append(i ? " · " : "", riderTag(g.name, g.team), ` ${g.gap || g.time}`));
     box.append(gc);
   }
+}
+
+// Panneau « Tour » (bord droit) : où en est le Tour, puis une page à la fois (l'étape, les coureurs, les équipes).
+// En vert : ce qui est gagné dans l'étape en cours.
+function renderStandings(race) {
+  const open = !!(race.tour && session.standingsOpen);
+  $("standings-tab").classList.toggle("hidden", !race.tour);
+  $("standings-panel").classList.toggle("hidden", !open);
+  if (!open) return;
+  const t = race.tour, live = t.live, page = session.standingsPage || "riders";
+  $("standings-title").textContent = `Étape ${t.stage} sur ${t.stages}`;
+  $("standings-stage").textContent = t.name;
+  const steps = $("standings-steps");
+  steps.innerHTML = "";
+  for (let i = 1; i <= t.stages; i++) steps.append(el("span", { class: i < t.stage ? "done" : i === t.stage ? "now" : "" }));
+  for (const b of document.querySelectorAll(".standings-pages button")) {
+    b.classList.toggle("on", b.dataset.page === page);
+    b.setAttribute("aria-pressed", b.dataset.page === page ? "true" : "false");
+  }
+  const body = $("standings-body");
+  body.innerHTML = "";
+  const names = Object.fromEntries(race.lineup.map((l) => [l.team, l.who]));
+  body.append(...{ stage: standingsStage, riders: standingsRiders, teams: standingsTeams }[page](live, names));
+}
+
+const standingsNote = (text) => el("p", { class: "muted small standings-note" }, ...[].concat(text));
+
+// un coureur : sa pastille, puis le nom de son joueur
+function standingsWho(x, names) {
+  return el("div", { class: "standings-who" }, riderTag(x.name, x.team), el("span", {}, names[x.team] || ""));
+}
+
+// `head` : les titres des colonnes ; dans un classement (numéros en premier), le premier est en gras
+function standingsTable(head, rows) {
+  const ranked = head[1] !== "Vainqueur" && rows.length && rows[0][0]; // ni les jetons ni les étapes passées
+  const table = el("table", { class: "standings-table" + (ranked ? " ranked" : "") });
+  table.append(el("tr", {}, ...head.map((h) => el("th", {}, h))));
+  for (const row of rows) table.append(el("tr", {}, ...row.map((cell) => el("td", {}, cell))));
+  return table;
+}
+
+function standingsPoints(points, gain) {
+  const box = el("span", { class: points ? "" : "faint" }, points ? String(points) : "–");
+  if (gain) box.append(el("span", { class: "gain", title: "Gagné dans cette étape" }, ` +${gain}`));
+  return box;
+}
+
+function standingsStage(live, names) {
+  const out = [el("h3", {}, "Arrivée")];
+  if (live.arrival.length) {
+    out.push(standingsTable(["", "Coureur", "Temps", "Écart"],
+      live.arrival.map((x, i) => [String(i + 1), standingsWho(x, names), x.time, x.gap])));
+  } else out.push(standingsNote("Personne n'a encore passé la ligne."));
+  if (live.racing.length && live.arrival.length) {
+    out.push(el("div", { class: "standings-racing" }, el("span", { class: "muted small" }, "Encore en course"),
+      ...live.racing.map((x) => riderTag(x.name, x.team))));
+  }
+  out.push(el("h3", {}, "Jetons pris"));
+  if (live.tokens.length) {
+    out.push(standingsTable(["", "Coureur", "Points"], live.tokens.map((x) => ["", standingsWho(x, names), x.text])));
+  } else out.push(standingsNote("Aucun jeton pris pour l'instant."));
+  if (live.past.length) {
+    out.push(el("h3", {}, "Étapes passées"));
+    out.push(standingsTable(["", "Vainqueur", "Étape"],
+      live.past.map((x) => [String(x.stage), standingsWho(x, names), x.stage_name])));
+  }
+  return out;
+}
+
+// sous un classement : les points en vert sont déjà dans le total
+const standingsGainNote = (gained) => gained ? [standingsNote([el("span", { class: "gain" }, "+"),
+  " : gagné dans cette étape, déjà compté dans le total."])] : [];
+
+// un seul tableau pour les trois classements : on touche un titre de colonne pour classer par temps, sprint ou montagne
+function standingsRiders(live, names) {
+  const sort = session.standingsSort || "time";
+  const riders = live.riders.slice(); // déjà dans l'ordre du général
+  if (sort !== "time") riders.sort((a, b) => b[sort] - a[sort]);
+  const title = (key, jersey, text) => el("button", { class: "standings-sort" + (sort === key ? " on" : ""),
+    title: "Classer par " + text.toLowerCase(), "aria-pressed": sort === key ? "true" : "false",
+    onclick: () => { session.standingsSort = key; renderStandings(session.state.race); } }, jerseyDot(jersey), text);
+  const rows = riders.map((x, i) => [String(i + 1),
+    el("div", { class: "standings-who" }, riderTag(x.name, x.team), x.jersey ? jerseyDot(x.jersey) : "",
+      el("span", {}, names[x.team] || "")),
+    x.gap || x.time || "–", standingsPoints(x.sprint, x.sprint_gain), standingsPoints(x.mountain, x.mountain_gain)]);
+  return [standingsTable(["", "Coureur", title("time", "jaune", "Temps"), title("sprint", "vert", "Sprint"),
+    title("mountain", "pois", "Mont.")], rows),
+  ...standingsGainNote(live.riders.some((x) => x.sprint_gain || x.mountain_gain)),
+  standingsNote(live.past.length ? `Temps : à la fin de l'étape ${live.past.length}. Touche un titre pour changer de classement.`
+    : "Les temps arrivent à la fin de la première étape.")];
+}
+
+function standingsTeams(live) {
+  return [standingsTable(["", "Équipe", "Points de Tour"], live.teams.map((x, i) =>
+    [String(i + 1), el("b", { style: `color:${TEAM_TEXT[x.team]}` }, x.label), standingsPoints(x.points, x.gain)])),
+  ...standingsGainNote(live.teams.some((x) => x.gain)),
+  standingsNote("L'équipe qui a le plus de Points de Tour gagne le Tour. Podium d'étape : 3, 2 et 1 points ; " +
+    "les classements donnent un bonus à la fin.")];
 }
 
 async function settings(change) {
@@ -1526,6 +1625,7 @@ function renderRace(state, previousVersion, hadRace) {
   // téléphone : pas de bouton grisé sous les cartes ; celui qu'on vient de toucher reste en place jusqu'à la réponse
   action.classList.toggle("idle", action.disabled);
   renderTourInfo(race);
+  renderStandings(race);
   renderLineup(state);
   showChat(!session.watch && state.players.length > 1); // seul dans le salon : personne à qui parler
 
@@ -1720,6 +1820,7 @@ function setSheet(name) {
     if (!PHONE.matches) $("chat-text").focus(); // sur un téléphone, le clavier cacherait les messages
   }
   if (name && session.deckOpen && PHONE.matches) setDeckOpen(false);
+  if (name && session.standingsOpen && PHONE.matches) setStandingsOpen(false);
 }
 
 function setupPhone() {
@@ -1745,11 +1846,21 @@ function setupPhone() {
 
 function setDeckOpen(open) {
   if (open && session.sheet && PHONE.matches) setSheet(null);
+  if (open && session.standingsOpen) setStandingsOpen(false); // les deux panneaux ont la même place
   session.deckOpen = open;
   if (session.state && session.state.race) renderRace(session.state); // filtre la main cachée compris
   $("deck-tab").classList.toggle("on", open);
   $("deck-tab").setAttribute("aria-expanded", open ? "true" : "false");
   store("fr-deck", open ? "1" : "0");
+}
+
+function setStandingsOpen(open) {
+  if (open && session.sheet && PHONE.matches) setSheet(null);
+  if (open && session.deckOpen) setDeckOpen(false);
+  session.standingsOpen = open;
+  if (session.state && session.state.race) renderStandings(session.state.race);
+  $("standings-tab").classList.toggle("on", open);
+  $("standings-tab").setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 async function playCards(names) {
@@ -1852,6 +1963,14 @@ async function start() {
   $("deck-tab").addEventListener("click", () => setDeckOpen(!session.deckOpen));
   $("deck-close").addEventListener("click", () => setDeckOpen(false));
   setDeckOpen(load("fr-deck") === "1" && !PHONE.matches); // sur un téléphone il couvrirait le plateau
+  $("standings-tab").addEventListener("click", () => setStandingsOpen(!session.standingsOpen));
+  for (const b of document.querySelectorAll(".standings-pages button")) {
+    b.addEventListener("click", () => {
+      session.standingsPage = b.dataset.page;
+      if (session.state && session.state.race) renderStandings(session.state.race);
+    });
+  }
+  $("standings-close").addEventListener("click", () => setStandingsOpen(false));
   setupPhone();
   DESKTOP.addEventListener("change", () => { // le journal ne s'écrit pas pareil
     if (session.state && session.state.race) renderRace(session.state);

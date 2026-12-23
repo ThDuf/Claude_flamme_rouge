@@ -248,7 +248,10 @@ les six cartes étape du jeu. Il faut au moins 3 étapes (21 au plus) ; un jour 
 
 Pendant une étape, un bandeau rappelle l'étape, les maillots et le haut du général. À l'arrivée, n'importe quel
 joueur ouvre les **résultats de l'étape** (arrivée, jetons, général, maillots, Points de Tour, sprint, montagne),
-puis lance l'étape suivante. Après la dernière étape : bonus des classements et classement final du Tour. L'hôte
+puis lance l'étape suivante. Pendant une étape, l'onglet **Tour** (bord droit, ou barre du bas sur un téléphone) ouvre
+les résultats en cours, en trois pages : l'étape (arrivées, jetons, étapes passées), les coureurs (temps avant l'étape,
+sprint, montagne ; un titre de colonne change le classement) et les équipes (Points de Tour). En vert, ce qui est gagné
+dans l'étape. Après la dernière étape : bonus des classements et classement final du Tour. L'hôte
 peut abandonner le Tour depuis l'écran des résultats (retour au salon).
 
 ## Éditeur de parcours
