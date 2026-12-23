@@ -69,9 +69,9 @@ def test_a_whole_online_tour():
             assert race["tour"]["jerseys"] and race["tour"]["gc"]
         live = race["tour"]["live"]  # panneau « Tour » : rien de gagné au départ, puis tout ce que l'étape a donné
         assert not live["arrival"] and not live["tokens"] and len(live["past"]) == number - 1
-        assert len(live["gc"]) == (4 if number > 1 else 0)
+        assert len(live["riders"]) == 4 and bool(live["riders"][0]["time"]) == (number > 1)
         live = play_stage(api, code, *((alice, bob) if number % 2 else (bob, alice)))["tour"]["live"]
-        assert len(live["arrival"]) == 4 and live["racing"] == 0
+        assert len(live["arrival"]) == 4 and not live["racing"]
         assert sum(t["gain"] for t in live["teams"]) == 6
         with pytest.raises(OnlineError):  # une étape suivante ne se lance pas par erreur pendant la course
             call(api, "/api/tour_next", code=code, token="inconnu", stage=number, screen="race")
@@ -82,7 +82,7 @@ def test_a_whole_online_tour():
         assert results["stage"] == number and len(results["arrival"]) == 4
         assert [x["name"] for x in live["arrival"]] == [x["name"] for x in results["arrival"]]
         for kind in ("sprint", "mountain"):  # les points affichés en direct sont ceux des résultats
-            assert ({x["name"]: x["points"] for x in results[kind]} == {x["name"]: x["points"] for x in live[kind]})
+            assert ({x["name"]: x["points"] for x in results[kind]} == {x["name"]: x[kind] for x in live["riders"] if x[kind]})
         assert results["gc"][0]["gap"] == "" and results["points"]
         assert any("repos" in n for n in results["notes"]) == (number == 1)
         if number < 3:

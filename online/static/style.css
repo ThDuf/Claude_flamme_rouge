@@ -215,8 +215,32 @@ html.opening body { overflow: hidden; }
 .deck-head h2 { margin: 0; }
 .deck-head button { padding: 4px 10px; }
 .standings-panel { width: min(360px, 90vw); }
-.standings-panel .tour-table { margin: 12px 0 0; padding: 10px 12px; }
+.standings-tab { margin-bottom: 22px; } /* à part de « Deck » et « Règles » */
+.standings-steps { display: flex; gap: 4px; margin: 12px 0 8px; }
+.standings-steps span { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
+.standings-steps .done { background: var(--muted); }
+.standings-steps .now { background: var(--accent); }
+.standings-stage { font-weight: 600; margin-bottom: 14px; }
+.standings-pages { margin-bottom: 14px; }
+.standings-pages button { flex: 1; padding: 8px 4px; font-size: 14px; }
+.standings-panel h3 { margin: 20px 0 4px; font-size: 14px; }
+.standings-panel h3:first-child { margin-top: 0; }
+.standings-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.standings-table th { padding: 0 0 6px; text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.standings-table td { padding: 8px 0 8px 6px; text-align: right; white-space: nowrap; border-top: 1px solid var(--border); }
+.standings-table :is(th, td):first-child { width: 20px; padding-left: 0; text-align: left; color: var(--muted); }
+.standings-table :is(th, td):nth-child(2) { text-align: left; padding-left: 0; }
+.standings-table.ranked tr:nth-child(2) td { font-weight: 700; }
+.standings-who { display: flex; align-items: center; gap: 6px; }
+.standings-who .jersey-dot { flex: none; margin: 0; }
+.standings-who span:last-child:not(.rider, .jersey-dot) { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.standings-sort { padding: 3px 0 3px 6px; border: none; background: none; font-size: 12px; color: var(--muted); }
+.standings-sort:hover:not(:disabled) { background: none; color: var(--text); }
+.standings-sort.on { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.standings-racing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.standings-note { line-height: 1.45; white-space: normal; }
 .standings-panel .gain { color: var(--good); font-weight: 700; }
+.standings-panel .faint { color: var(--faint); }
 .deck { margin-top: 14px; }
 .deck-title { font-weight: 600; margin-bottom: 8px; }
 .deck-cards { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -607,6 +631,7 @@ a.room-chip { color: var(--text); text-decoration: none; }
                                    background: var(--panel); order: 9; z-index: 21; }
   body:not(.tv) #race .deck-tab { flex: 1; writing-mode: horizontal-tb; padding: 9px 2px; border-radius: 6px; font-size: 13px;
                                   border: 1px solid var(--border); }
+  body:not(.tv) #race .standings-tab { margin: 0 8px 0 0; }
   /* avec l'onglet « Tour » et le chat, six onglets : les noms seulement */
   .side-tabs:has(#standings-tab:not(.hidden)):has(#chat-tab:not(.hidden)) .tab-icon { display: none; }
   body:not(.tv) #race .deck-panel { left: 0; width: auto; bottom: 47px; padding: 12px; border-left: none; z-index: 22; }

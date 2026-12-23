@@ -728,8 +728,8 @@ class Room:
         }
 
     def _tour_live(self) -> dict:
-        """Panneau « Tour » pendant une étape : l'étape en cours (arrivées, jetons), le général avant l'étape, et les
-        points (équipes, sprint, montagne) avec ceux déjà gagnés dans l'étape (`gain`)."""
+        """Panneau « Tour » pendant une étape : l'étape en cours (arrivées, jetons), les coureurs dans l'ordre du général
+        avant l'étape avec leurs points, et les équipes ; les points comptent ceux déjà gagnés dans l'étape (`gain`)."""
         tour, game = self.tour, self.game
         rider_of = {game.rider_key(r): r for r in game.all_riders}
 
@@ -739,12 +739,10 @@ class Room:
         def gap(value):
             return "+" + format_time(value) if value else ""
 
-        def points(before, gained):
-            gains = {game.rider_key(r): p for r, p in gained.items()}
-            total = {k: before.get(k, 0) + gains.get(k, 0) for k in rider_of}
-            ranking = sorted((k for k in total if total[k]), key=lambda k: (-total[k], tour._last_order_rank(k)))
-            return [{**rider(rider_of[k]), "points": total[k], "gain": gains.get(k, 0)} for k in ranking]
+        def gains(kind):
+            return {game.rider_key(r): p for r, p in game.points[kind].items()}
 
+        sprint, mountain = gains(SPRINT), gains(MOUNTAIN)
         first = game.stage_time[game.arrived[0]] if game.arrived else 0
         gc = tour.gc_order()
         leader = tour.total_time[gc[0]] if gc else 0
@@ -756,14 +754,15 @@ class Room:
         return {
             "arrival": [{**rider(r), "time": format_time(game.stage_time[r]), "gap": gap(game.stage_time[r] - first)}
                         for r in game.arrived],
-            "racing": len(game.riders),
+            "racing": [rider(r) for r in sorted(game.riders, key=lambda r: (-r.position, r.lane))],
             "tokens": [{**rider(w.rider), "text": f"{'sprint' if w.kind == SPRINT else 'montagne'} +{w.value}"}
                        for w in game.token_log],
-            "gc": [{**rider(rider_of[k]), "time": tour.time_text(k), "gap": gap(tour.total_time[k] - leader),
-                    "jersey": tour.jersey_of(k)} for k in gc],
+            "riders": [{**rider(rider_of[k]), "time": tour.time_text(k) if gc else "",
+                        "gap": gap(tour.total_time[k] - leader) if gc else "", "jersey": tour.jersey_of(k),
+                        "sprint": tour.sprint.get(k, 0) + sprint.get(k, 0), "sprint_gain": sprint.get(k, 0),
+                        "mountain": tour.mountain.get(k, 0) + mountain.get(k, 0),
+                        "mountain_gain": mountain.get(k, 0)} for k in gc or rider_of],
             "teams": sorted(teams, key=lambda t: -t["points"]),
-            "sprint": points(tour.sprint, game.points[SPRINT]),
-            "mountain": points(tour.mountain, game.points[MOUNTAIN]),
             "past": [{"stage": i, "stage_name": res.name, **rider(rider_of[res.order[0]])}
                      for i, res in enumerate(tour.results, 1)],
         }
