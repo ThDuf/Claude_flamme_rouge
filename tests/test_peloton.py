@@ -261,8 +261,16 @@ def test_no_breakaway_phase_without_the_option_or_the_tile():
     assert TurnController(Game(stage(), num_teams=2, seed=1), breakaway=True).phase == CHOOSE
 
 
+def test_official_peloton_stages_fit_in_the_two_boxes():
+    from flamme_rouge.official import peloton_stages
+    from flamme_rouge.tiles import validate
+
+    for stage in peloton_stages():
+        assert validate(stage.tiles) == [], stage.name
+
+
 def test_every_peloton_stage_can_be_drawn():
-    from flamme_rouge.boardview import map_primitives, plan_preview_primitives, profile_primitives
+    from flamme_rouge.boardview import map_primitives, profile_primitives, track_preview_primitives
     from flamme_rouge.official import peloton_stages
 
     for stage in peloton_stages():
@@ -271,7 +279,7 @@ def test_every_peloton_stage_can_be_drawn():
         g = Game(track, num_teams=teams, seed=0, extensions=[PELOTON])
         texts = {p[3] for p in map_primitives(g) if p[0] == "text"}
         assert "ÉCHAPPÉE" in texts, stage.name
-        assert plan_preview_primitives(stage.tiles, 600, 470) and profile_primitives(track, 1000, 100, riders=g.riders)
+        assert track_preview_primitives(track, 600, 470) and profile_primitives(track, 1000, 100, riders=g.riders)
 
 
 def test_a_third_lane_keeps_the_extra_cards_of_a_long_track():

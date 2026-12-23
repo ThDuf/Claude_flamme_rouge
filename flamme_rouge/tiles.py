@@ -254,8 +254,10 @@ def validate(tiles: Sequence[Tile]) -> list[Issue]:
             place = "première" if kind == KIND_START else "dernière"
             issues.append(Issue(ERROR, f"La tuile de {label} doit être la {place}.", positions[0]))
 
+    # les tuiles de l'extension Peloton (numérotées) viennent d'une autre boîte
+    base = [t for t in tiles if not (t.letter or "").isdigit()]
     for kind in (KIND_STRAIGHT, KIND_SOFT, KIND_SHARP):
-        count = sum(t.kind == kind for t in tiles)
+        count = sum(t.kind == kind for t in base)
         if count > OFFICIAL_MAX[kind]:
             issues.append(
                 Issue(WARNING, f"{count} {KIND_NAMES[kind].lower().replace(' ', 's ')}s : la boîte n'en contient que {OFFICIAL_MAX[kind]}.")
@@ -267,8 +269,8 @@ def validate(tiles: Sequence[Tile]) -> list[Issue]:
     for letter, count in used.items():
         if count > 1:
             issues.append(Issue(WARNING, f"La tuile {letter}/{letter.upper()} est posée {count} fois : la boîte n'en a qu'une."))
-    if len(tiles) > OFFICIAL_TOTAL:
-        issues.append(Issue(WARNING, f"{len(tiles)} tuiles : la boîte n'en contient que {OFFICIAL_TOTAL}."))
+    if len(base) > OFFICIAL_TOTAL:
+        issues.append(Issue(WARNING, f"{len(base)} tuiles : la boîte n'en contient que {OFFICIAL_TOTAL}."))
 
     crossing = find_crossing(tiles)
     if crossing:
@@ -294,16 +296,6 @@ def find_crossing(tiles: Sequence[Tile]) -> Optional[tuple[int, int]]:
 
 def has_errors(issues: Sequence[Issue]) -> bool:
     return any(issue.level == ERROR for issue in issues)
-
-
-def summary(tiles: Sequence[Tile]) -> str:
-    """Ligne de comptage : combien de tuiles de chaque type par rapport à la boîte."""
-    count = lambda kind: sum(t.kind == kind for t in tiles)
-    return (
-        f"{len(tiles)}/{OFFICIAL_TOTAL} tuiles · départ {count(KIND_START)}/1 · arrivée {count(KIND_FINISH)}/1 · "
-        f"droites {count(KIND_STRAIGHT)}/{OFFICIAL_MAX[KIND_STRAIGHT]} · doux {count(KIND_SOFT)}/{OFFICIAL_MAX[KIND_SOFT]} · "
-        f"serrés {count(KIND_SHARP)}/{OFFICIAL_MAX[KIND_SHARP]}"
-    )
 
 
 # -------------------------------------------------------------- sauvegarde

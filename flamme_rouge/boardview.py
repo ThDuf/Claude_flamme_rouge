@@ -17,7 +17,6 @@ from typing import Iterable, Optional, Sequence
 from .game import Game
 from .geometry import EXTRA_SQUARES, finish_edge, layout_squares, point_on_road
 from .rider import Rider
-from .tiles import KIND_START, Tile, finish_square, full_track, tile_ranges
 from .track import ASCENT, BREAKAWAY, COBBLES, DESCENT, NORMAL, SUPPLY, Track
 from .weather import CROSSWIND, HEADWIND, SHORT as WEATHER_SHORT, TAILWIND, Weather
 from .stage import MOUNTAIN as TOKEN_MOUNTAIN, TokenStack, timing_table
@@ -719,26 +718,6 @@ def _weather_panels(prims: list, squares, weather: Weather, first: int, last: in
 
 PREVIEW_MARGIN = 78  # laisse la place aux étiquettes DÉPART et ARRIVÉE autour de la route
 PREVIEW_MAX_SCALE = 60
-SELECTED_COLOR = "#ffd24a"
-
-
-def _preview_frame(squares, width: int, height: int, margin: float):
-    """Cadrage d'un aperçu : (échelle, fonction qui place un point du plateau sur le dessin)."""
-    pts = [p for sq in squares for p in sq.corners]
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    bw, bh = max(max(xs) - min(xs), 1e-6), max(max(ys) - min(ys), 1e-6)
-    scale = min(PREVIEW_MAX_SCALE, (width - 2 * margin) / bw, (height - 2 * margin) / bh)
-    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-
-    def tr(p) -> tuple[float, float]:
-        return (width / 2 + (p[0] - mx) * scale, height / 2 - (p[1] - my) * scale)
-
-    return scale, tr
-
-
-def _plan_margin(width: int, height: int) -> float:
-    """Marge de l'aperçu de l'éditeur : réduite sur un petit écran, où la route a besoin de la place."""
-    return min(PREVIEW_MARGIN, 0.13 * min(width, height))
 
 
 def _preview(
@@ -746,18 +725,21 @@ def _preview(
     finish_square: Optional[int],
     width: int,
     height: int,
-    ranges: Optional[Sequence[range]] = None,
-    selected: Optional[int] = None,
-    start_label: bool = True,
-    margin: float = PREVIEW_MARGIN,
 ) -> list[tuple]:
-    """Dessin d'un parcours entier. `ranges` (cases de chaque tuile) ajoute les pastilles numérotées."""
+    """Dessin d'un parcours entier."""
     squares = layout_squares(track, extra=0)
-    # les deux cases du milieu d'une tuile portent sa pastille numérotée
-    badge_pairs = [(r[len(r) // 2 - 1], r[len(r) // 2]) for r in ranges or () if len(r) >= 2]
-    under_badges = {s for pair in badge_pairs for s in pair}
+    pts = [p for sq in squares for p in sq.corners]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    bw, bh = max(max(xs) - min(xs), 1e-6), max(max(ys) - min(ys), 1e-6)
+    scale = min(
+        PREVIEW_MAX_SCALE,
+        (width - 2 * PREVIEW_MARGIN) / bw,
+        (height - 2 * PREVIEW_MARGIN) / bh,
+    )
+    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
-    scale, tr = _preview_frame(squares, width, height, margin)
+    def tr(p) -> tuple[float, float]:
+        return (width / 2 + (p[0] - mx) * scale, height / 2 - (p[1] - my) * scale)
 
     def flat(points) -> list[float]:
         return [c for p in points for c in tr(p)]
@@ -778,24 +760,11 @@ def _preview(
         for path in (sq.left_path, sq.right_path):
             prims.append(("path", flat(path), pal.ROAD_EDGE, 2 if scale >= 12 else 1))
 
-    if scale >= 9:  # chevrons de pente, au-dessus de toutes les cases (pas sous les pastilles de tuile)
+    if scale >= 9:  # chevrons de pente, au-dessus de toutes les cases
         for s in range(len(squares)):
             beyond = finish_square is not None and s >= finish_square
-            if not beyond and track.kind(s) != NORMAL and s not in under_badges:
+            if not beyond and track.kind(s) != NORMAL:
                 _slope_chevrons(prims, squares, s, track.kind(s), tr, 2)
-
-    if ranges:
-        if selected is not None and 0 <= selected < len(ranges):
-            for s in ranges[selected]:
-                prims.append(("poly", flat(squares[s].outline), "", SELECTED_COLOR, 3))
-        # numéro de chaque tuile, dans une pastille posée au milieu de la tuile
-        r = min(10.0, max(6.5, scale * 0.8))  # plus petite quand la route est étroite (téléphone)
-        for i, (sa, sb) in enumerate(badge_pairs):
-            (ax, ay), (bx, by) = tr(squares[sa].center), tr(squares[sb].center)
-            cx, cy = (ax + bx) / 2, (ay + by) / 2
-            chosen = i == selected
-            prims.append(("oval", cx - r, cy - r, cx + r, cy + r, SELECTED_COLOR if chosen else "#0f172a", "#ffffff", 2))
-            prims.append(("text", cx, cy, str(i + 1), "#111827" if chosen else "#ffffff", r * 0.9, True, "center"))
 
     def label_near_edge(square: int, text: str) -> None:
         """Étiquette posée à côté du bord arrière d'une case (côté gauche de la route)."""
@@ -808,31 +777,13 @@ def _preview(
         y = min(max(ly + dy / norm * 38, 14), height - 14)
         prims.append(("text", x, y, text, "#ffffff", 10, True, "center"))
 
-    if start_label:
-        if track.start:
-            _start_line(prims, squares, track.start, tr)
-        label_near_edge(track.start, "DÉPART")
+    if track.start:
+        _start_line(prims, squares, track.start, tr)
+    label_near_edge(track.start, "DÉPART")
     if finish_square is not None:
         _checkered_line(prims, squares, finish_square, tr)
         label_near_edge(finish_square, "ARRIVÉE")
     return prims
-
-
-def plan_preview_primitives(tiles: Sequence[Tile], width: int, height: int, selected: Optional[int] = None) -> list[tuple]:
-    """Le parcours en tuiles, vu de dessus, pour l'éditeur : tuiles numérotées, tuile sélectionnée entourée."""
-    if not tiles:
-        return [("text", width / 2, height / 2, "Ajoute des tuiles pour voir le parcours", pal.MUTED, 13, False, "center")]
-    return _preview(full_track(tiles), finish_square(tiles), width, height, tile_ranges(tiles), selected,
-                    tiles[0].kind == KIND_START, _plan_margin(width, height))
-
-
-def plan_tile_spots(tiles: Sequence[Tile], width: int, height: int) -> list[list[float]]:
-    """Où est chaque tuile sur `plan_preview_primitives` : le centre de ses cases [x, y, x, y…], pour la toucher."""
-    if not tiles:
-        return []
-    squares = layout_squares(full_track(tiles), extra=0)
-    _, tr = _preview_frame(squares, width, height, _plan_margin(width, height))
-    return [[round(c, 1) for s in r for c in tr(squares[s].center)] for r in tile_ranges(tiles)]
 
 
 def track_preview_primitives(track: Track, width: int, height: int) -> list[tuple]:
@@ -1157,48 +1108,6 @@ def profile_primitives(
             if jersey:  # Grand Tour : un anneau à la couleur du maillot porté
                 prims.append(("oval", x - 6.5, y - 6.5, x + 6.5, y + 6.5, "", JERSEY_RING[jersey], 2.5))
             prims.append(("oval", x - 4, y - 4, x + 4, y + 4, TEAM_FILL[rider.team], "#ffffff", 1))
-    return prims
-
-
-# ------------------------------------------------------------ petite carte de tuile
-
-CARD_PAD = 6
-CARD_LETTER_W = 18  # bande de gauche qui porte la lettre de la tuile
-CARD_MAX_SCALE = 16  # pixels par case : une ligne droite remplit la carte, un virage reste à la même échelle
-
-
-def tile_card_primitives(tile: Tile, width: int, height: int, selected: bool = False, used: bool = False) -> list[tuple]:
-    """Une tuile seule, dessinée en petit pour la palette de l'éditeur : sa forme, son relief, ses lignes."""
-    bg = pal.CARD_HI if selected else pal.CARD
-    border = SELECTED_COLOR if selected else pal.BORDER
-    prims: list[tuple] = [("rect", 1, 1, width - 1, height - 1, bg, border, 3 if selected else 1)]
-
-    track = full_track([tile])
-    squares = layout_squares(track, extra=0)
-    pts = [p for sq in squares for p in sq.corners]
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    area_w, area_h = width - CARD_LETTER_W - 2 * CARD_PAD, height - 2 * CARD_PAD
-    scale = min(CARD_MAX_SCALE, area_w / max(max(xs) - min(xs), 1e-6), area_h / max(max(ys) - min(ys), 1e-6))
-    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    cx0 = CARD_LETTER_W + CARD_PAD + area_w / 2
-
-    def tr(p) -> tuple[float, float]:
-        return (cx0 + (p[0] - mx) * scale, height / 2 - (p[1] - my) * scale)
-
-    fin = finish_square([tile])
-    for s, sq in enumerate(squares):
-        beyond = fin is not None and s >= fin
-        fill = BEYOND_FILL if beyond else TERRAIN_FILL[track.kind(s)]
-        prims.append(("poly", [c for p in sq.outline for c in tr(p)], fill, pal.ROAD_OUTLINE, 1))
-    if track.start:
-        _start_line(prims, squares, track.start, tr)
-    if fin is not None and fin < len(squares):
-        _checkered_line(prims, squares, fin, tr)
-
-    letter_color = pal.FAINT if used else pal.TEXT
-    prims.append(("text", CARD_LETTER_W / 2 + 3, height / 2, tile.letter or "?", letter_color, 13, True, "center"))
-    if used:
-        prims.append(("text", width - 5, height - 9, "posée", pal.MUTED, 7, False, "e"))
     return prims
 
 

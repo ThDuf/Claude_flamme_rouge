@@ -49,7 +49,8 @@ FX_COLORS = {
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
-                "/draw.js": "draw.js", "/board3d.js": "board3d.js", "/lieux.js": "lieux.js", "/formes.js": "formes.js", "/editeur": "editor.html", "/editor.js": "editor.js",
+                "/draw.js": "draw.js", "/board3d.js": "board3d.js", "/lieux.js": "lieux.js", "/formes.js": "formes.js", 
+                "/editeur": "editor.html", "/editor.js": "editor.js", "/editor.css": "editor.css", "/trace.js": "trace.js",
                 "/logo.svg": "logo.svg", "/logo.png": "logo.png"}
 # Three.js (vue 3D), copié tel quel depuis le paquet npm « three » : le numéro de version est dans le chemin, donc
 # le navigateur peut le garder en cache (un changement de version change l'adresse)
@@ -88,7 +89,7 @@ class Api:
     def handle(self, method: str, path: str, query: dict, body: dict, client: Optional[dict] = None) -> dict:
         """`client` : {"ip", "agent"} de la requête, pour le suivi."""
         if path.startswith("/api/editor/"):
-            return self._editor(method, path[len("/api/editor/"):], query, body)
+            return self._editor(method, path[len("/api/editor/"):], body, client)
         if method == "GET" and path == "/api/info":
             return {"parcours": self.lobby.parcours_list(), "local": self.local, "teams": TEAM_COLORS,
                     "extensions": [{"key": k, "label": v[0], "description": v[1]} for k, v in EXTENSIONS.items()],
@@ -187,18 +188,23 @@ class Api:
         self.suivi.note("course finie", client, partie=room.code, **self._race(room),
                         vainqueur=f"{winner.name} — {room.team_label(winner.team)}" if winner else "")
 
-    def _editor(self, method: str, route: str, query: dict, body: dict) -> dict:
+    def _editor(self, method: str, route: str, body: dict, client: Optional[dict]) -> dict:
         """Éditeur de parcours (page /editeur) : voir online/editor_api.py."""
         if method == "GET" and route == "tiles":
             return editor_api.catalog()
         if method == "GET" and route == "open":
             return {"parcours": editor_api.openable(self.lobby), "local": self.local}
-        if method == "GET" and route == "load":
-            return editor_api.load(self.lobby, str(query.get("key") or ""))
         if method == "POST" and route == "check":
-            selected = body.get("selected")
-            return editor_api.check(body.get("tiles"), selected if isinstance(selected, int) else None,
-                                    body.get("size"))
+            return editor_api.check(body.get("tiles"))
+        if method == "POST" and route == "random":
+            return editor_api.random_plan(body.get("style"), body.get("tiles"))
+        if method == "POST" and route == "scene":
+            return editor_api.scene(body.get("name"), body.get("tiles"))
+        if method == "POST" and route == "play":
+            room, player = editor_api.play(self.lobby, body.get("player"), body.get("name"), body.get("tiles"))
+            self.suivi.note("création", client, nom=player.name, partie=room.code, parcours=room.choice().label,
+                            lien_secret=False, menu_simple=False)
+            return {"code": room.code, "token": player.token}
         if method == "POST" and route == "save":
             if not self.local:
                 raise OnlineError("Sur le site en ligne, télécharge le fichier : l'enregistrement se fait sur ton PC.")

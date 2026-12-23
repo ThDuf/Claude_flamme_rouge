@@ -253,22 +253,23 @@ peut abandonner le Tour depuis l'écran des résultats (retour au salon).
 
 ## Éditeur de parcours
 
-Lien « ✎ Éditeur de parcours » sur l'accueil et dans le salon (adresse `/editeur`).
+Lien « ✎ Éditeur de parcours » sur l'accueil et dans le salon (adresse `/editeur`). On construit directement sur la
+carte ; tout tient dans la fenêtre, sur ordinateur comme sur téléphone.
 
-- **Palette** (faces plate, montagne, Peloton) : un clic pose la tuile après la tuile choisie, sinon au bout du
-  parcours, avant l'arrivée. Le départ se met toujours en tête et l'arrivée à la fin. En mode « Remplacer », le clic
-  change la tuile choisie. Les tuiles déjà posées (une face ou l'autre) sont marquées « posée ».
-- **Parcours** : on choisit une tuile en la touchant sur la carte ou dans la bande de vignettes, que l'on réordonne en
-  les glissant (ou ◀ ▶). « Retourner » passe à l'autre face, « Annuler » et « Rétablir » reviennent sur tout.
-  Clavier : ← → choisir, Maj+← → déplacer, R retourner, Suppr, Ctrl+Z, Ctrl+Y, Échap.
-- **Messages** : erreurs et quantités de la boîte ; un clic sur une erreur choisit la tuile en cause.
-- Le navigateur garde un **brouillon** du parcours en cours : on le retrouve en revenant sur la page.
-- « Ouvrir » reprend l'exemple, une étape officielle, un circuit de base ou un de tes parcours ; « Importer » et
-  « Télécharger » passent par un fichier `.json`.
-
-**Enregistrer dans « Mes parcours »** n'existe que sur ton PC (`python main.py`) : le fichier va dans
-`parcours/` et le parcours apparaît dans le salon (recharger la page d'un salon déjà ouvert). Sur Render, rien
-n'est écrit sur le serveur : on télécharge le fichier.
+- **La boîte**, en bas : les 21 tuiles avec leurs deux faces, plate au-dessus et montagne au-dessous (et « ＋ Peloton »).
+  Toucher une face pose la tuile au ⊕ ; à la souris, la survoler montre d'abord le résultat. Une tuile déjà posée a un
+  cadre doré : toucher son autre face la retourne sur place. « Tuiles illimitées » (menu ⋯) lève la limite de la boîte.
+- **La carte** : toucher une tuile la choisit (la suivante se pose juste après) ; la glisser la déplace, la glisser sur
+  la boîte la range. Une barre permet aussi de la déplacer, retourner, remplacer ou enlever. Glisser l'herbe et zoomer
+  bougent la carte ; les tuiles qui se chevauchent sont en rouge. **3D** montre le parcours comme dans le jeu.
+- **Le profil** suit chaque essai ; il donne les cols, et toucher le profil choisit la tuile.
+- **Au hasard** : une étape de plaine, vallonnée ou de montagne avec toute la boîte, ou la suite du parcours commencé.
+- **Jouer** ouvre une partie sur ce parcours, **aussi sur le site en ligne** : seul ce salon le connaît, rien n'est écrit
+  sur le serveur.
+- **Garder et partager** (menu ⋯) : un lien qui contient tout le parcours, un fichier `.json` à télécharger ou importer.
+  Le navigateur garde aussi un brouillon du parcours en cours. « Enregistrer dans Mes parcours » n'existe que sur ton
+  PC (`python main.py`) : le fichier va dans `parcours/` (recharger la page d'un salon déjà ouvert).
+- **Clavier** : ← → choisir, Maj+← → déplacer, R retourner, Suppr, Ctrl+Z, Ctrl+Y, 0 tout voir, Échap.
 
 ## Technique
 
@@ -280,6 +281,9 @@ n'est écrit sur le serveur : on télécharge le fichier.
   écran, derrière l'onglet « Chat » (avec le nombre de non lus) sur un portable ou un téléphone ; caché si on est seul.
 - `online/static/` : les pages du jeu et de l'éditeur ; `draw.js` dessine les formes de `boardview.py` sur des
   `<canvas>`.
+- Éditeur : `editor.js` tient le parcours et `trace.js` le dessine sans attendre le serveur (même géométrie que
+  `geometry.py` : changer les deux ensemble) ; `online/editor_api.py` applique les règles, `flamme_rouge/generator.py`
+  compose les parcours au hasard.
 - Animations : le serveur envoie la route sans les coureurs, la géométrie de la route en pixels (bords droit et
   gauche de chaque case : `road_geometry`) et celle du profil (`profile_geometry`), les zones météo et le dernier
   déplacement. `app.js` fait glisser les coureurs et anime la météo sur un calque

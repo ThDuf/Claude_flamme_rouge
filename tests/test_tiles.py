@@ -25,7 +25,6 @@ from flamme_rouge.tiles import (
     plan_to_json,
     plan_to_track,
     relief_profiles,
-    summary,
     tile_ranges,
     validate,
 )
@@ -199,11 +198,6 @@ def test_s_bend_does_not_cross():
     assert find_crossing(tiles) is None
 
 
-def test_summary_counts():
-    text = summary(example_plan())
-    assert text.startswith("14/21 tuiles") and "départ 1/1" in text and "droites 7/7" in text
-
-
 # ----------------------------------------------------------------- sauvegarde
 
 
@@ -242,27 +236,21 @@ def test_load_track_file(tmp_path):
 # ---------------------------------------------------------------------- aperçu
 
 
-def test_preview_draws_every_square_and_numbers_every_tile():
-    from flamme_rouge.boardview import plan_preview_primitives
+def test_preview_draws_every_square_of_the_race():
+    from flamme_rouge.boardview import track_preview_primitives
 
-    tiles = example_plan()
-    prims = plan_preview_primitives(tiles, 640, 520, selected=3)
+    track = plan_to_track(example_plan())
+    prims = track_preview_primitives(track, 640, 520)
     polys = [p for p in prims if p[0] == "poly" and p[2] != "" and p[3] == "#364152"]
-    assert len(polys) == len(full_track(tiles))
-    numbers = {p[3] for p in prims if p[0] == "text"}
-    assert {str(i) for i in range(1, len(tiles) + 1)} <= numbers
-    assert {"DÉPART", "ARRIVÉE"} <= numbers
-    outlines = [p for p in prims if p[0] == "poly" and p[2] == ""]
-    assert len(outlines) == len(tiles[3].cells)  # seule la tuile sélectionnée est entourée
+    assert len(polys) == len(track) + 5  # et un bout de route après l'arrivée
+    assert {"DÉPART", "ARRIVÉE"} <= {p[3] for p in prims if p[0] == "text"}
 
 
-def test_preview_stays_on_canvas_and_handles_edge_cases():
-    from flamme_rouge.boardview import plan_preview_primitives
+def test_preview_stays_on_canvas():
+    from flamme_rouge.boardview import track_preview_primitives
 
-    for tiles in (example_plan(), [make_tile(KIND_START)], simple(*([KIND_STRAIGHT] * 15))):
-        for p in plan_preview_primitives(tiles, 640, 520):
+    for tiles in (example_plan(), simple(*([KIND_STRAIGHT] * 15))):
+        for p in track_preview_primitives(plan_to_track(tiles), 640, 520):
             if p[0] == "poly":
                 xs, ys = p[1][0::2], p[1][1::2]
                 assert -1 <= min(xs) and max(xs) <= 641 and -1 <= min(ys) and max(ys) <= 521
-    empty = plan_preview_primitives([], 640, 520)
-    assert empty[0][0] == "text" and "tuiles" in empty[0][3]
