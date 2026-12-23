@@ -289,33 +289,72 @@ body.tv .board { max-width: max(640px, calc((100vh - 230px) * 1000 / 530)); }
 
 /* Éditeur de parcours */
 a.room-chip { color: var(--text); text-decoration: none; }
-.editor h3 { margin: 0 0 8px; font-size: 15px; }
-.editor-grid { display: grid; grid-template-columns: auto minmax(230px, 300px) 1fr; gap: 14px; align-items: start; }
-@media (max-width: 1100px) { .editor-grid { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 700px) { .editor-grid { grid-template-columns: 1fr; } }
-.editor .segmented { margin-bottom: 8px; flex-wrap: wrap; }
-.palette { display: grid; grid-template-columns: repeat(3, 100px); gap: 4px; margin-bottom: 4px; }
-.tile-card { padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; line-height: 0; }
-.tile-card canvas { width: 96px; height: 50px; }
-.tile-card.picked { border-color: var(--accent); }
-.tile-card.used { opacity: .55; }
-.tile-card:hover:not(:disabled) { background: none; border-color: var(--border); }
-.tile-card.picked:hover:not(:disabled) { border-color: var(--accent); }
-.plan-list { margin: 0 0 10px; padding: 4px 0 4px 32px; max-height: 430px; overflow-y: auto; background: var(--panel);
-             border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
-.plan-list li { padding: 3px 6px; cursor: pointer; border-radius: 4px; }
-.plan-list li:hover { background: var(--card-hi); }
-.plan-list li.selected { background: var(--accent); color: #fff; }
-.plan-more { margin-top: 6px; }
-.editor #preview { background: #1f5a3b; border-radius: 6px; }
-.editor-bottom { margin-top: 14px; }
-.editor-summary { font-weight: 700; margin-bottom: 6px; }
-.issues { margin-bottom: 10px; font-size: 14px; }
-.issues .error { color: #ff7b7d; }
+.editor h3 { margin: 0 0 8px; font-size: 14px; }
+.editor-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 12px; }
+.editor-files #open { max-width: 230px; }
+.editor-files #save-name { width: 200px; }
+.editor-files > p { flex: 1 1 100%; margin: 0; min-height: 0; }
+.editor-files > p:empty { display: none; }
+.spacer { flex: 1; }
+.editor-grid { display: grid; grid-template-columns: 344px minmax(0, 1fr); gap: 12px; align-items: start; }
+.editor .card { padding: 14px; }
+.editor .segmented { margin-bottom: 8px; }
+.editor .segmented button { flex: 1; padding: 7px 6px; font-size: 14px; }
+.palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
+.tile-card { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; line-height: 0; }
+.tile-card canvas { width: 100%; height: auto; pointer-events: none; }
+.palette .tile-card.used canvas { opacity: .35; }
+.palette .tile-card.used::after { content: "posée"; position: absolute; right: 6px; bottom: 5px; font: 600 10px/1 inherit;
+                                  font-size: 10px; line-height: 1; color: var(--muted); }
+.tile-card:hover:not(:disabled) { background: none; border-color: var(--accent); }
+.editor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.editor-map { position: relative; height: clamp(260px, calc(100vh - 480px), 640px); background: #1f5a3b; border-radius: 6px;
+              overflow: hidden; }
+#ed-map { width: 100%; }
+#ed-map.over { cursor: pointer; }
+#ed-profile { margin-top: 6px; }
+.editor-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.editor-tools button { padding: 6px 10px; font-size: 14px; }
+.plan-strip { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; min-height: 58px; }
+.plan-strip li { position: relative; width: 84px; }
+.plan-strip .tile-card { width: 100%; }
+.plan-strip .num { position: absolute; left: 3px; top: 3px; font-size: 10px; line-height: 1; color: var(--muted); }
+.plan-strip .selected .tile-card { border-color: #ffd24a; }
+.plan-strip .selected .num { color: #ffd24a; font-weight: 700; }
+.plan-strip .faulty .tile-card { border-color: var(--danger); }
+.plan-strip .dragged { opacity: .4; }
+.plan-strip .drop-before { box-shadow: -4px 0 0 -1px #ffd24a; }
+.plan-strip .drop-after { box-shadow: 4px 0 0 -1px #ffd24a; }
+.editor-summary { font-weight: 700; font-size: 14px; margin: 8px 0 4px; }
+@media (hover: none) { .keys { display: none; } }
+.issues { font-size: 14px; }
+.issues > * { display: block; padding: 0; border: 0; background: none; font-weight: 400; text-align: left; white-space: normal; }
+.issues button:hover:not(:disabled) { background: none; text-decoration: underline; }
+.issues .error { color: #ff7b7d; min-height: 0; }
 .issues .warning { color: #fbbf24; }
 .issues .ok { color: var(--good); }
-.spacer { flex: 1; }
-#save-name { width: 220px; }
+@media (max-width: 999px) { /* une colonne : la carte d'abord, elle reste en vue pendant qu'on choisit les tuiles */
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .editor-main { display: contents; }
+  .editor-mapbox { position: sticky; top: 0; z-index: 2; order: 1; }
+  .editor-palette { order: 2; }
+  .editor-more { order: 3; }
+  .editor-map { height: clamp(150px, 32vh, 420px); }
+  .editor .plan-strip { flex-wrap: nowrap; overflow-x: auto; }
+  .editor .plan-strip li { flex: none; }
+  .editor .palette { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+@media (max-width: 700px) {
+  .editor.screen { padding: 8px; }
+  .editor .card { padding: 10px; }
+  .editor-page .subtitle { display: none; }
+  .editor-files #open, .editor-files label, .editor-files #save-box { flex: 1 1 100%; max-width: none; }
+  .editor-files > button { flex: 1; padding: 8px 6px; }
+  .editor-files .spacer { display: none; }
+  .editor-files #save-name { flex: 1; width: 0; }
+  .editor-tools button { padding: 7px 9px; }
+  .editor-tools .word { display: none; }
+}
 .editor-link { margin-top: 8px; }
 
 /* vue 3D (board3d.js) : par-dessus la carte 2D, à la même taille */

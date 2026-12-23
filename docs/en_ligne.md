@@ -253,12 +253,18 @@ peut abandonner le Tour depuis l'écran des résultats (retour au salon).
 
 ## Éditeur de parcours
 
-Lien « ✎ Éditeur de parcours » sur l'accueil et dans le salon (adresse `/editeur`). Comme l'éditeur de bureau : la
-palette des tuiles de la boîte (faces plate, montagne, Peloton), « À la fin », « Après la sélection »,
-« Remplacer » (double-clic : pose la tuile), la liste du parcours (◀ ▶ pour déplacer, Supprimer, Annuler, Tout
-effacer), l'aperçu, le profil et les messages (erreurs, quantités de la boîte). « Ouvrir » reprend l'exemple, une
-étape officielle, un circuit de base ou un de tes parcours ; « Importer » et « Télécharger » passent par un
-fichier `.json` (le même format que l'éditeur de bureau).
+Lien « ✎ Éditeur de parcours » sur l'accueil et dans le salon (adresse `/editeur`).
+
+- **Palette** (faces plate, montagne, Peloton) : un clic pose la tuile après la tuile choisie, sinon au bout du
+  parcours, avant l'arrivée. Le départ se met toujours en tête et l'arrivée à la fin. En mode « Remplacer », le clic
+  change la tuile choisie. Les tuiles déjà posées (une face ou l'autre) sont marquées « posée ».
+- **Parcours** : on choisit une tuile en la touchant sur la carte ou dans la bande de vignettes, que l'on réordonne en
+  les glissant (ou ◀ ▶). « Retourner » passe à l'autre face, « Annuler » et « Rétablir » reviennent sur tout.
+  Clavier : ← → choisir, Maj+← → déplacer, R retourner, Suppr, Ctrl+Z, Ctrl+Y, Échap.
+- **Messages** : erreurs et quantités de la boîte ; un clic sur une erreur choisit la tuile en cause.
+- Le navigateur garde un **brouillon** du parcours en cours : on le retrouve en revenant sur la page.
+- « Ouvrir » reprend l'exemple, une étape officielle, un circuit de base ou un de tes parcours ; « Importer » et
+  « Télécharger » passent par un fichier `.json`.
 
 **Enregistrer dans « Mes parcours »** n'existe que sur ton PC (`python main.py`) : le fichier va dans
 `parcours/` et le parcours apparaît dans le salon (recharger la page d'un salon déjà ouvert). Sur Render, rien

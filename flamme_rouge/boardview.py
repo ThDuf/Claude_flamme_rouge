@@ -722,6 +722,25 @@ PREVIEW_MAX_SCALE = 60
 SELECTED_COLOR = "#ffd24a"
 
 
+def _preview_frame(squares, width: int, height: int, margin: float):
+    """Cadrage d'un aperçu : (échelle, fonction qui place un point du plateau sur le dessin)."""
+    pts = [p for sq in squares for p in sq.corners]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    bw, bh = max(max(xs) - min(xs), 1e-6), max(max(ys) - min(ys), 1e-6)
+    scale = min(PREVIEW_MAX_SCALE, (width - 2 * margin) / bw, (height - 2 * margin) / bh)
+    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+    def tr(p) -> tuple[float, float]:
+        return (width / 2 + (p[0] - mx) * scale, height / 2 - (p[1] - my) * scale)
+
+    return scale, tr
+
+
+def _plan_margin(width: int, height: int) -> float:
+    """Marge de l'aperçu de l'éditeur : réduite sur un petit écran, où la route a besoin de la place."""
+    return min(PREVIEW_MARGIN, 0.13 * min(width, height))
+
+
 def _preview(
     track: Track,
     finish_square: Optional[int],
@@ -730,6 +749,7 @@ def _preview(
     ranges: Optional[Sequence[range]] = None,
     selected: Optional[int] = None,
     start_label: bool = True,
+    margin: float = PREVIEW_MARGIN,
 ) -> list[tuple]:
     """Dessin d'un parcours entier. `ranges` (cases de chaque tuile) ajoute les pastilles numérotées."""
     squares = layout_squares(track, extra=0)
@@ -737,18 +757,7 @@ def _preview(
     badge_pairs = [(r[len(r) // 2 - 1], r[len(r) // 2]) for r in ranges or () if len(r) >= 2]
     under_badges = {s for pair in badge_pairs for s in pair}
 
-    pts = [p for sq in squares for p in sq.corners]
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    bw, bh = max(max(xs) - min(xs), 1e-6), max(max(ys) - min(ys), 1e-6)
-    scale = min(
-        PREVIEW_MAX_SCALE,
-        (width - 2 * PREVIEW_MARGIN) / bw,
-        (height - 2 * PREVIEW_MARGIN) / bh,
-    )
-    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-
-    def tr(p) -> tuple[float, float]:
-        return (width / 2 + (p[0] - mx) * scale, height / 2 - (p[1] - my) * scale)
+    scale, tr = _preview_frame(squares, width, height, margin)
 
     def flat(points) -> list[float]:
         return [c for p in points for c in tr(p)]
@@ -780,12 +789,13 @@ def _preview(
             for s in ranges[selected]:
                 prims.append(("poly", flat(squares[s].outline), "", SELECTED_COLOR, 3))
         # numéro de chaque tuile, dans une pastille posée au milieu de la tuile
+        r = min(10.0, max(6.5, scale * 0.8))  # plus petite quand la route est étroite (téléphone)
         for i, (sa, sb) in enumerate(badge_pairs):
             (ax, ay), (bx, by) = tr(squares[sa].center), tr(squares[sb].center)
             cx, cy = (ax + bx) / 2, (ay + by) / 2
             chosen = i == selected
-            prims.append(("oval", cx - 10, cy - 10, cx + 10, cy + 10, SELECTED_COLOR if chosen else "#0f172a", "#ffffff", 2))
-            prims.append(("text", cx, cy, str(i + 1), "#111827" if chosen else "#ffffff", 9, True, "center"))
+            prims.append(("oval", cx - r, cy - r, cx + r, cy + r, SELECTED_COLOR if chosen else "#0f172a", "#ffffff", 2))
+            prims.append(("text", cx, cy, str(i + 1), "#111827" if chosen else "#ffffff", r * 0.9, True, "center"))
 
     def label_near_edge(square: int, text: str) -> None:
         """Étiquette posée à côté du bord arrière d'une case (côté gauche de la route)."""
@@ -813,7 +823,16 @@ def plan_preview_primitives(tiles: Sequence[Tile], width: int, height: int, sele
     if not tiles:
         return [("text", width / 2, height / 2, "Ajoute des tuiles pour voir le parcours", pal.MUTED, 13, False, "center")]
     return _preview(full_track(tiles), finish_square(tiles), width, height, tile_ranges(tiles), selected,
-                    tiles[0].kind == KIND_START)
+                    tiles[0].kind == KIND_START, _plan_margin(width, height))
+
+
+def plan_tile_spots(tiles: Sequence[Tile], width: int, height: int) -> list[list[float]]:
+    """Où est chaque tuile sur `plan_preview_primitives` : le centre de ses cases [x, y, x, y…], pour la toucher."""
+    if not tiles:
+        return []
+    squares = layout_squares(full_track(tiles), extra=0)
+    _, tr = _preview_frame(squares, width, height, _plan_margin(width, height))
+    return [[round(c, 1) for s in r for c in tr(squares[s].center)] for r in tile_ranges(tiles)]
 
 
 def track_preview_primitives(track: Track, width: int, height: int) -> list[tuple]:

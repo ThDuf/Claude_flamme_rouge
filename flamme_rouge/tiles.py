@@ -258,7 +258,7 @@ def validate(tiles: Sequence[Tile]) -> list[Issue]:
         count = sum(t.kind == kind for t in tiles)
         if count > OFFICIAL_MAX[kind]:
             issues.append(
-                Issue(WARNING, f"{count} {KIND_NAMES[kind].lower()}s : la boîte n'en contient que {OFFICIAL_MAX[kind]}.")
+                Issue(WARNING, f"{count} {KIND_NAMES[kind].lower().replace(' ', 's ')}s : la boîte n'en contient que {OFFICIAL_MAX[kind]}.")
             )
     used: dict[str, int] = {}
     for t in tiles:

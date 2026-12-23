@@ -42,6 +42,31 @@ def test_check_gives_preview_profile_and_issues():
         call(api, "/api/editor/check", tiles="pas une liste")
 
 
+def test_check_draws_the_map_at_the_size_of_the_page():
+    api = Api()
+    tiles = example(api)
+    small = call(api, "/api/editor/check", tiles=tiles, size=[340, 260])
+    assert small["size"][:2] == [340, 260]
+    assert len(small["spots"]) == len(tiles)  # où toucher chaque tuile : le centre de ses cases
+    for tile, spot in zip(tiles, small["spots"]):
+        assert len(spot) == 2 * len(tile["cells"])
+        assert all(0 <= x <= 340 for x in spot[0::2]) and all(0 <= y <= 260 for y in spot[1::2])
+    assert call(api, "/api/editor/check", tiles=tiles, size=[1, 10 ** 9])["size"][:2] == [200, 2400]
+    for bad in (None, "grand", [100], [True, "x"]):
+        assert call(api, "/api/editor/check", tiles=tiles, size=bad)["size"][:2] == [700, 470]
+    assert call(api, "/api/editor/check", tiles=[])["spots"] == []
+
+
+def test_check_draws_loose_tiles_and_points_at_the_faulty_one():
+    api = Api()
+    tiles = example(api)
+    result = call(api, "/api/editor/check", tiles=tiles)
+    assert result["loose"] and set(result["loose"]) == {i for i, letter in enumerate(result["letters"]) if letter is None}
+    sharp = {"kind": "sharp", "direction": "L", "cells": "ff"}
+    loop = call(api, "/api/editor/check", tiles=[tiles[0]] + [sharp] * 5 + [tiles[-1]])
+    assert any(i["level"] == "error" and i["tile"] is not None for i in loop["issues"])
+
+
 def test_open_lists_tracks_made_of_tiles_and_loads_them():
     api = Api()
     listed = call(api, "/api/editor/open", "GET")["parcours"]

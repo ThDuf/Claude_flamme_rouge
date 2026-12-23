@@ -10,9 +10,12 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import replace
 from typing import Optional
 
-from flamme_rouge.boardview import plan_preview_primitives, profile_primitives, tile_card_primitives
+from flamme_rouge.boardview import (
+    plan_preview_primitives, plan_tile_spots, profile_primitives, tile_card_primitives,
+)
 from flamme_rouge.official import official_tile
 from flamme_rouge.plan import FLAT_SIDE, MOUNTAIN_SIDE, PELOTON_SIDE, letter_for_tile, side_letters
 from flamme_rouge.tiles import (
@@ -24,6 +27,7 @@ from .rooms import Lobby, OnlineError
 
 CARD_W, CARD_H = 96, 50
 PREVIEW_W, PREVIEW_H, PROFILE_H = 700, 470, 110
+SIZE_MIN, SIZE_MAX = 200, 2400  # taille de l'aperçu demandée par la page (pixels)
 MAX_TILES = 80
 NAME_MAX = 40
 SIDES = [(FLAT_SIDE, "Plates a–u"), (MOUNTAIN_SIDE, "Montagne A–U"), (PELOTON_SIDE, "Peloton")]
@@ -62,22 +66,41 @@ def catalog() -> dict:
     return {"sides": sides, "cards": cards, "card_size": [CARD_W, CARD_H]}
 
 
-def check(items, selected: Optional[int] = None) -> dict:
-    """Aperçu, profil (si le parcours est jouable), comptage et messages du parcours en cours."""
+def preview_size(size) -> tuple[int, int]:
+    """La taille du cadre de la page [largeur, hauteur], ramenée à des valeurs raisonnables."""
+    if not (isinstance(size, list) and len(size) == 2 and all(type(v) in (int, float) for v in size)):
+        return PREVIEW_W, PREVIEW_H
+    w, h = (int(min(max(v, SIZE_MIN), SIZE_MAX)) for v in size)
+    return w, h
+
+
+def loose_card(tile: Tile) -> list[tuple]:
+    """La petite carte d'une tuile « libre » (qui n'est pas dans la boîte), sans lettre."""
+    return tile_card_primitives(replace(tile, letter="–"), CARD_W, CARD_H)
+
+
+def check(items, selected: Optional[int] = None, size=None) -> dict:
+    """Aperçu, profil (si le parcours est jouable), comptage et messages du parcours en cours.
+
+    `size` : la taille du cadre dans la page ; l'aperçu est dessiné pour elle (textes lisibles sur un téléphone)."""
+    width, height = preview_size(size)
     tiles = parse_tiles(items)
     if selected is not None and not (isinstance(selected, int) and 0 <= selected < len(tiles)):
         selected = None
     issues = validate(tiles)
     playable = not has_errors(issues)
+    letters = [letter_for_tile(t) for t in tiles]
     return {
-        "preview": plan_preview_primitives(tiles, PREVIEW_W, PREVIEW_H, selected),
-        "profile": profile_primitives(plan_to_track(tiles), PREVIEW_W, PROFILE_H) if playable else None,
-        "size": [PREVIEW_W, PREVIEW_H, PROFILE_H],
+        "preview": plan_preview_primitives(tiles, width, height, selected),
+        "spots": plan_tile_spots(tiles, width, height),
+        "profile": profile_primitives(plan_to_track(tiles), width, PROFILE_H) if playable else None,
+        "size": [width, height, PROFILE_H],
         "summary": summary(tiles),
-        "issues": [{"level": "error" if i.level == ERROR else "warning", "text": i.text} for i in issues],
+        "issues": [{"level": "error" if i.level == ERROR else "warning", "text": i.text, "tile": i.tile} for i in issues],
         "playable": playable,
         "labels": [t.label for t in tiles],
-        "letters": [letter_for_tile(t) for t in tiles],
+        "letters": letters,
+        "loose": {i: loose_card(t) for i, (t, letter) in enumerate(zip(tiles, letters)) if letter is None},
     }
 
 

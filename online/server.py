@@ -197,7 +197,8 @@ class Api:
             return editor_api.load(self.lobby, str(query.get("key") or ""))
         if method == "POST" and route == "check":
             selected = body.get("selected")
-            return editor_api.check(body.get("tiles"), selected if isinstance(selected, int) else None)
+            return editor_api.check(body.get("tiles"), selected if isinstance(selected, int) else None,
+                                    body.get("size"))
         if method == "POST" and route == "save":
             if not self.local:
                 raise OnlineError("Sur le site en ligne, télécharge le fichier : l'enregistrement se fait sur ton PC.")
