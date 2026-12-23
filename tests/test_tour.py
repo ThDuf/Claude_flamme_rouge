@@ -193,6 +193,8 @@ def test_jersey_markers_show_the_next_token_on_the_map_and_profile():
     assert JERSEY_GREEN in fills(prims) and JERSEY_POLKA in fills(prims)
     first = g.tokens[0]
     assert str(first.values[0]) in texts(prims) and "puis " + " · ".join(map(str, first.values[1:])) in texts(prims)
+    climb = next(s for s in g.tokens if s.kind == MOUNTAIN)
+    assert f"case {climb.square}" in texts(prims) and "arrivée" in texts(prims)  # la case exacte
     first.values.clear()  # pile vide : maillot grisé
     assert "plus de jeton" in texts(map_primitives(g))
     profile = profile_primitives(track, 1000, 100, riders=g.riders, tokens=g.tokens)

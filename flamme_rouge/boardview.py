@@ -348,7 +348,8 @@ def jersey_primitives(cx: float, cy: float, size: float, kind: str, value: Optio
 
 def _token_jerseys(prims: list, squares, tokens, track: Track, shown, tr, scale: float) -> None:
     """Grand Tour : à côté de chaque pile de jetons, un petit maillot avec la valeur du prochain jeton à gagner
-    (vert = Sprint, à pois = Montagne), et la suite de la pile en petit."""
+    (vert = Sprint, à pois = Montagne), la case où il se gagne et la suite de la pile en petit ; en travers de la
+    route, un trait de la même couleur à l'entrée de cette case (l'arrivée a déjà son damier)."""
     shown = set(shown)
     size = max(16.0, min(30.0, 0.75 * scale))
     for stack in tokens:
@@ -356,12 +357,18 @@ def _token_jerseys(prims: list, squares, tokens, track: Track, shown, tr, scale:
         if square not in shown:
             continue
         lanes = squares[square].lanes
+        if stack.square < len(track):
+            (x0, y0), (x1, y1) = tr(squares[square].lb), tr(squares[square].rb)
+            color = "#64748b" if not stack.values else JERSEY_POLKA_DOT if stack.kind == TOKEN_MOUNTAIN else JERSEY_GREEN
+            prims.append(("line", x0, y0, x1, y1, color, 5))
         x, y = tr(point_on_road(squares, square, lanes + 1.6))
         value = stack.values[0] if stack.values else None
         prims.extend(jersey_primitives(x, y, size, stack.kind, value, dim=not stack.values))
         rest = " · ".join(str(v) for v in stack.values[1:])
         caption = ("puis " + rest) if rest else ("dernier jeton" if stack.values else "plus de jeton")
-        prims.append(("text", x, y + size * 0.5 + 8, caption, pal.MUTED, 7, False, "center"))
+        where = "arrivée" if stack.square >= len(track) else f"case {stack.square}"
+        prims.append(("text", x, y + size * 0.5 + 8, where, "#ffffff", 8, True, "center"))
+        prims.append(("text", x, y + size * 0.5 + 20, caption, pal.MUTED, 7, False, "center"))
 
 
 TIMING_TILE_FILL, TIMING_TILE_EDGE, TIMING_TILE_TEXT = "#0f172a", "#facc15", "#fde68a"
@@ -1077,8 +1084,12 @@ def profile_primitives(
         prims.append(("oval", x_of(m) - 4, PROFILE_PAD_TOP - 4, x_of(m) + 4, PROFILE_PAD_TOP + 4, pal.ACCENT, "#ffffff", 1))
 
     for stack in tokens or ():  # Grand Tour : petit maillot au-dessus de chaque pile de jetons
-        x = min(x_of(min(stack.square, n)) + 22, width - 10)  # à droite du badge de col éventuel
-        y = max(12.0, y_at(min(stack.square, n)) - 14)
+        at = min(stack.square, n)
+        x = min(x_of(at) + (22 if text else 0), width - 10)  # à droite du badge de col éventuel
+        y = max(12.0, y_at(at) - (14 if text else 26))
+        if not text:  # un trait jusqu'à la route : le point exact
+            prims.append(("line", x_of(at), y, x_of(at), y_at(at), JERSEY_POLKA_DOT if stack.kind == TOKEN_MOUNTAIN
+                          else JERSEY_GREEN, 2))
         prims.extend(jersey_primitives(x, y, 16, stack.kind, stack.values[0] if stack.values else None,
                                        dim=not stack.values))
 

@@ -96,6 +96,9 @@ quelques cartes du paquet et certaines cartes ont un pouvoir :
   se règlent comme pour une course (voir `en_ligne.md`, « Grand Tour »).
 - Pendant une étape : petits maillots près des piles de jetons (valeur du prochain jeton) et maillot porté par
   le leader de chaque classement (sur la carte et en anneau sur le profil).
+- Où prendre des points : en 3D, la case est teintée (vert = Sprint, rouge = Montagne), avec une bande à son entrée
+  et une pancarte (case, valeurs, barrées une fois prises) ; un trait et le numéro de case sur la carte plate, un
+  maillot sur le profil, et la liste au-dessus de la carte (`Room._tour_spots`).
 - Tuile Chronométrage dessinée dans les cases après la ligne (+50 … +0) ; jetons Temps (« 1' », « 2' »…) près des
   coureurs pas encore arrivés.
 - Panneau sur le côté : jetons Sprint (maillot vert) et Montagne (à pois) gagnés, puis temps ; au survol,

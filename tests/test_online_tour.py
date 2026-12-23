@@ -67,11 +67,16 @@ def test_a_whole_online_tour():
         assert race["tour"]["stage"] == number and race["tour"]["stages"] == 3
         if number > 1:  # après la 1re étape, les maillots sont portés et le général est affiché
             assert race["tour"]["jerseys"] and race["tour"]["gc"]
+        spots = race["tour"]["spots"]  # où prendre des points : l'arrivée ou une case, rien de pris au départ
+        assert len(spots) == 2 and [s["square"] for s in spots] == sorted(s["square"] for s in spots)
+        assert all(s["taken"] == 0 and s["values"] in ([5, 3, 1], [2, 1]) for s in spots)
         live = race["tour"]["live"]  # panneau « Tour » : rien de gagné au départ, puis tout ce que l'étape a donné
         assert not live["arrival"] and not live["tokens"] and len(live["past"]) == number - 1
         assert len(live["riders"]) == 4 and bool(live["riders"][0]["time"]) == (number > 1)
         live = play_stage(api, code, *((alice, bob) if number % 2 else (bob, alice)))["tour"]["live"]
         assert len(live["arrival"]) == 4 and not live["racing"]
+        spots = call(api, "/api/state", "GET", code=code, token=alice)["race"]["tour"]["spots"]
+        assert all(s["taken"] == len(s["values"]) for s in spots)  # quatre coureurs sont passés : tout est pris
         assert sum(t["gain"] for t in live["teams"]) == 6
         with pytest.raises(OnlineError):  # une étape suivante ne se lance pas par erreur pendant la course
             call(api, "/api/tour_next", code=code, token="inconnu", stage=number, screen="race")
