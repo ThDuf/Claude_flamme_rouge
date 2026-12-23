@@ -33,6 +33,7 @@ class TokenStack:
     kind: str  # SPRINT ou MOUNTAIN
     values: list[int] = field(default_factory=list)  # du dessus vers le dessous
     major: bool = True
+    won: list[int] = field(default_factory=list)  # déjà pris, dans l'ordre
 
     @property
     def label(self) -> str:

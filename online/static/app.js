@@ -655,6 +655,26 @@ function renderTourResults(state) {
   quit.classList.toggle("primary", r.finished);
 }
 
+// les points d'un sprint ou d'un col : ceux déjà pris sont barrés
+const spotValues = (s) => el("span", { class: "spot-values" },
+  ...s.values.map((v, i) => el("b", { class: i < s.taken ? "taken" : "" }, String(v))));
+
+// les cases à points à cet instant : pendant un déplacement, un point est barré quand un coureur entre sur la case
+function liveSpots(race, positions) {
+  if (!race.tour) return [];
+  const coming = (r, s) => positions[r.name] && r.position >= s.square && positions[r.name][0] < s.square - 0.5;
+  return race.tour.spots.map((s) => {
+    const short = race.riders.filter((r) => coming(r, s)).length;
+    return { ...s, taken: Math.min(s.values.length, Math.max(0, s.passed - short)) };
+  });
+}
+
+function strikeSpots(spots) { // la ligne au-dessus de la carte suit aussi
+  document.querySelectorAll("#tour-info .spot-values").forEach((box, k) => {
+    [...box.children].forEach((b, i) => b.classList.toggle("taken", !!spots[k] && i < spots[k].taken));
+  });
+}
+
 // Pendant une étape du Tour : le numéro de l'étape, les maillots et le haut du général
 function renderTourInfo(race) {
   const box = $("tour-info");
@@ -663,6 +683,10 @@ function renderTourInfo(race) {
   if (!race.tour) return;
   const t = race.tour;
   box.append(el("span", { class: "stage" }, `Grand Tour · étape ${t.stage}/${t.stages} : ${t.name}`));
+  for (const s of t.spots) { // où prendre des points, comme sur la carte
+    box.append(el("span", { class: "tour-spot" },
+      jerseyDot(s.jersey), `${s.label} : ${s.finish ? "arrivée" : "case " + s.square} `, spotValues(s)));
+  }
   for (const j of t.jerseys) {
     box.append(el("span", { title: j.label }, jerseyDot(j.jersey), riderTag(j.name, j.team), ` ${j.detail}`));
   }
@@ -1490,6 +1514,9 @@ function frame(now) {
       mapShapes = riderShapes(a.race, a.anim.positions(elapsed));
     }
   }
+  const moving = session.anim; // les points à prendre, barrés au passage des coureurs
+  const spots = moving ? liveSpots(moving.race, moving.anim.positions((now - moving.start) / 1000)) : liveSpots(race, {});
+  strikeSpots(spots);
   let profileShapes = [];
   if (!session.anim && replayActive(race)) { // revoir la course : avance la lecture et place les coureurs
     const r = session.replay;
@@ -1516,7 +1543,7 @@ function frame(now) {
     const drafting = !!session.anim && session.anim.anim.kind !== "movement";
     const fatigue = session.fatigue && now - session.fatigue.start < FATIGUE_MS ? session.fatigue.names : null;
     session.board3d.draw({ list: riderList(shown, positions, drafting, fatigue), rest: riderList(race, rest), follow: session.camera,
-      current: race.rider && race.rider.name, zones: race.weather, t, animate: session.animate });
+      current: race.rider && race.rider.name, zones: race.weather, spots, t, animate: session.animate });
     paint($("map-fx"), [], w, h);
     if (!session.drawn3d.race) { session.drawn3d.race = true; setLoading3d("map3d", false); }
     if (weather) profileShapes = profileShapes.concat(profileWeatherShapes(race, t));

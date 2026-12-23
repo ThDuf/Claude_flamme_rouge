@@ -94,8 +94,12 @@ quelques cartes du paquet et certaines cartes ont un pouvoir :
 - Salon : « Course unique » ou « Grand Tour ». Le Grand Tour ouvre la liste des étapes (ajout du parcours affiché,
   liste ordonnée ▲▼✕, au moins 3, préréglage « 6 officielles », jour de repos) ; équipes, joueurs/IA et extensions
   se règlent comme pour une course (voir `en_ligne.md`, « Grand Tour »).
-- Pendant une étape : petits maillots près des piles de jetons (valeur du prochain jeton) et maillot porté par
+- Pendant une étape : maillot porté par
   le leader de chaque classement (sur la carte et en anneau sur le profil).
+- Où prendre des points : en 3D, la case est teintée (vert = Sprint, rouge = Montagne), avec une bande à son entrée
+  et un petit drapeau avec les points ; un trait et le même drapeau sur la carte plate, un maillot (valeur du
+  prochain jeton) sur le profil, et la liste au-dessus de la carte (`Room._tour_spots`). Un point est barré dès
+  qu'un coureur passe la case ; qui prend quel jeton se décide en fin de tour (`Game.shown_tokens`).
 - Tuile Chronométrage dessinée dans les cases après la ligne (+50 … +0) ; jetons Temps (« 1' », « 2' »…) près des
   coureurs pas encore arrivés.
 - Panneau sur le côté : jetons Sprint (maillot vert) et Montagne (à pois) gagnés, puis temps ; au survol,

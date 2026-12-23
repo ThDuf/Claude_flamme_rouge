@@ -762,6 +762,63 @@ function checkerTexture() {
   return t;
 }
 
+// Grand Tour : les cases où se gagnent les points de Sprint (vert) et de Montagne (à pois). Une bande à l'entrée de la
+// case (l'arrivée a déjà son damier), la case teintée, et un petit drapeau au bord de la route : les points, barrés une fois pris.
+const SPOT_COLORS = { vert: "#22c55e", pois: "#e11d2e" }, SPOT_DONE = "#64748b";
+const SPOT_BAND = 0.3; // largeur de la bande, en fraction de case
+
+function polkaTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 40;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = SPOT_COLORS.pois;
+  for (let i = 0; i < 8; i++) {
+    ctx.beginPath();
+    ctx.arc(16 + i * 32, i % 2 ? 28 : 12, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function spotsView(road, spots) {
+  const group = new THREE.Group();
+  for (const spot of spots) {
+    const s = Math.min(spot.square, road.squares.length - 1), done = spot.taken >= spot.values.length;
+    const color = done ? SPOT_DONE : SPOT_COLORS[spot.jersey];
+    group.add(new THREE.Mesh(road.topGeometry(s, s + 1, LINE_LIFT / 2),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false })));
+    if (!spot.finish) {
+      const band = road.line(s, !done && spot.jersey === "pois" ? polkaTexture() : null, SPOT_BAND);
+      if (!band.material.map) band.material.color.set(color);
+      group.add(band);
+    }
+    const flag = document.createElement("div"), cloth = document.createElement("div");
+    cloth.className = "spot-values";
+    spot.values.forEach((v, i) => {
+      const b = document.createElement("b");
+      b.textContent = v;
+      if (i < spot.taken) b.className = "taken";
+      cloth.append(b);
+    });
+    flag.append(cloth);
+    const tag = new CSS2DObject(flag);
+    tag.center.y = 1; // le pied du mât est posé au bord de la route (à l'arrivée, plus loin : « ARRIVÉE » est au milieu)
+    road.point(s, road.squares[s].lanes + (spot.finish ? 1.3 : 0), tag.position);
+    const middle = road.point(s, (road.squares[s].lanes - 1) / 2), p = new THREE.Vector3(), q = new THREE.Vector3();
+    tag.onBeforeRender = (_renderer, _scene, camera) => { // il flotte vers l'extérieur de la route, quel que soit l'angle
+      const left = p.copy(tag.position).project(camera).x < q.copy(middle).project(camera).x;
+      tag.center.x = left ? 1 : 0;
+      flag.className = `flag3d ${spot.jersey}${done ? " done" : ""}${left ? " left" : ""}`;
+    };
+    group.add(tag);
+  }
+  return group;
+}
+
 // ------------------------------------------------------------------ les coureurs
 // Un coureur articulé, vu de profil dans son repère : +x = vers l'arrivée, y = la hauteur, z = sur le côté.
 // Les jambes suivent les pédales (cinématique inverse à deux segments : cuisse et tibia), les roues et le pédalier
@@ -1548,6 +1605,7 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   scene.add(sunLight, sunLight.target);
 
   let road = null, roadGroup = null, ground = null, weather = null, weatherKey = "", sceneId = null, dome = null;
+  let spotsGroup = null, spotsKey = "[]"; // Grand Tour : les cases à points
   const riders = new Map();
   let move = null; // changement de cadrage en cours : {from, to, start}
   let follow = ""; // "" (tout le parcours), "peloton" ou "tete"
@@ -1586,6 +1644,8 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     riders.clear();
     if (weather) drop(weather.group);
     weather = null; weatherKey = "";
+    if (spotsGroup) drop(spotsGroup);
+    spotsGroup = null; spotsKey = "[]";
     road = new Road(data);
     roadGroup = road.build();
     scene.add(roadGroup);
@@ -1730,7 +1790,7 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
   // une image : coureurs à leur place (ou en route pendant une animation), météo, cadrage
   // `list` : les coureurs à dessiner (en route pendant une animation) ; `rest` : leurs places au repos, que suit
   // la caméra d'un zoom peloton ou tête de course ; `follow` : la caméra choisie ("", "peloton" ou "tete")
-  function draw({ list, rest, follow: which = follow, current, zones, t, animate }) {
+  function draw({ list, rest, follow: which = follow, current, zones, spots = [], t, animate }) {
     if (!road) return;
     if (which !== follow) { // autre caméra choisie (même pendant le podium) : on recadre
       lastFollowKey = "";
@@ -1767,6 +1827,13 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
       weatherKey = key;
     }
     if (weather) weather.update(animate ? t : 0, camera);
+    const newSpots = JSON.stringify(spots);
+    if (newSpots !== spotsKey) {
+      if (spotsGroup) drop(spotsGroup);
+      spotsGroup = spots.length ? spotsView(road, spots) : null;
+      if (spotsGroup) scene.add(spotsGroup);
+      spotsKey = newSpots;
+    }
     // suivi d'un groupe : quand il avance (nouveau tour), la caméra le suit
     const followKey = follow + "|" + rest.map((r) => r.p).join(",");
     if (follow && followKey !== lastFollowKey) {
