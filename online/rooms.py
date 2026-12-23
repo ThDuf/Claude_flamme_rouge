@@ -37,7 +37,7 @@ from flamme_rouge.controller import BREAKAWAY, CHOOSE, EXHAUSTION, FINISHED, MOV
 from flamme_rouge.track import BREAKAWAY as BREAKAWAY_TILE
 from flamme_rouge.extensions import EXTENSIONS, METEO, PELOTON
 from flamme_rouge.game import TEAM_MUSCLE, TEAM_PELOTON, TEAM_PLAYER, Game
-from flamme_rouge.stage import MAJOR_VALUES, MINOR_VALUES, MOUNTAIN, SPRINT, format_time
+from flamme_rouge.stage import MOUNTAIN, SPRINT, format_time
 from flamme_rouge.tour import GREEN, JERSEY_NAMES, PODIUM_POINTS, POLKA, StageResult, Tour, TourStage
 from flamme_rouge.track import Track
 
@@ -619,7 +619,7 @@ class Room:
                 "map": map_primitives(g, rider, width=width, height=height, view=view, proj=proj),
                 # le profil de course : sans écritures, sauf le nom des groupes
                 "profile": profile_primitives(g.track, width, profile_h, riders=g.riders, weather=g.weather, text=False,
-                                              jerseys=g.jerseys, tokens=g.tokens),
+                                              jerseys=g.jerseys, tokens=g.shown_tokens()),
                 # pour les animations du navigateur : la route sans coureurs, sa géométrie, celle du profil
                 "map_base": map_primitives(g, width=width, height=height, view=view, draw_riders=False, proj=proj),
                 "geo": road_geometry(g, view, width, height, proj),
@@ -637,7 +637,7 @@ class Room:
                 # pour revoir la course : le profil sans les coureurs (la page les place selon la relecture) et
                 # les positions de chaque coureur à chaque étape (départ, mouvements, aspirations)
                 shared["profile_base"] = profile_primitives(g.track, width, profile_h, weather=g.weather, text=False,
-                                                              tokens=g.tokens)
+                                                              tokens=g.shown_tokens())
                 shared["history"] = [{"label": label, "pos": {r.name: [p, lane] for r, (p, lane) in where.items()}}
                                      for label, where in ctl.history]
             self._cache[key] = shared
@@ -731,15 +731,16 @@ class Room:
 
     def _tour_spots(self) -> list[dict]:
         """Où se gagnent les points de Sprint et de Montagne de l'étape, dans l'ordre de la route : la case (le premier
-        qui y entre ou la dépasse), les valeurs de la pile au départ et combien de jetons sont déjà pris."""
+        qui y entre ou la dépasse), les valeurs de la pile au départ, combien sont prises et combien de coureurs sont
+        passés (le navigateur barre un point quand un coureur passe la case pendant l'animation)."""
         game = self.game
         spots = []
-        for stack in sorted(game.tokens, key=lambda s: s.square):
-            values = MAJOR_VALUES if stack.major else MINOR_VALUES
+        for stack in sorted(game.shown_tokens(), key=lambda s: s.square):
             spots.append({"square": stack.square, "finish": stack.square >= len(game.track),
                           "jersey": GREEN if stack.kind == SPRINT else POLKA,
                           "label": "Sprint" if stack.kind == SPRINT else "Montagne",
-                          "values": list(values), "taken": len(values) - len(stack.values)})
+                          "values": stack.won + stack.values, "taken": len(stack.won),
+                          "passed": game.tokens_passed(stack)})
         return spots
 
     def _tour_live(self) -> dict:

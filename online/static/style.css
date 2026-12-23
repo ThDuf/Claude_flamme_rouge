@@ -303,7 +303,7 @@ body.tv .board { max-width: max(640px, calc((100vh - 230px) * 1000 / 530)); }
               vertical-align: -1px; margin-right: 3px; }
 .jersey-dot.pois { background: radial-gradient(circle at 30% 30%, #f87171 22%, #fff 24%) 0 0 / 5px 5px #fff; }
 .spot-values b { margin-left: 4px; }
-.spot-values .taken { opacity: 0.5; text-decoration: line-through; }
+.spot-values .taken { opacity: 0.6; text-decoration: line-through 2px; }
 .tour-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1000px) { .tour-grid { grid-template-columns: 1fr; } }
 .tour-table { margin-bottom: 12px; }
@@ -331,12 +331,13 @@ a.room-chip { color: var(--text); text-decoration: none; }
 .rider3d.tired::after { content: " +Fatigue"; color: #fff; background: #ef4444; margin-left: 4px; padding: 0 3px;
                         border-radius: 2px; }
 .num3d { font: 9px/1 system-ui, sans-serif; color: #cbd5e1; text-shadow: 0 1px 2px #000; }
-.spot3d { font: 700 11px/1 system-ui, sans-serif; color: #fff; background: #0f172ae6; border: 2px solid #22c55e;
-  border-radius: 5px; padding: 3px 6px; white-space: nowrap; }
-.spot3d .jersey-dot { margin-right: 4px; }
-.spot3d .jersey-dot.vert { background: #22c55e; }
-.spot3d.pois { border-color: #e11d2e; }
-.spot3d.done { border-color: #64748b; opacity: 0.7; }
+.flag3d { height: 34px; border-left: 2px solid #f8fafc; } /* le mât */
+.flag3d.left { border-left: 0; border-right: 2px solid #f8fafc; }
+.flag3d .spot-values { font: 800 12px/1 system-ui, sans-serif; color: #fff; background: #15803d; padding: 3px 5px;
+  white-space: nowrap; }
+.flag3d.pois .spot-values { color: #b91c1c; background: #fff; }
+.flag3d.done .spot-values { color: #fff; background: #64748b; }
+.flag3d b:first-child { margin-left: 0; }
 .finish3d { font: 800 11px/1 system-ui, sans-serif; color: #fff; letter-spacing: .08em; text-shadow: 0 1px 3px #000; }
 
 /* ordinateur seulement : liens lisibles (le bleu du navigateur ne l'est pas sur ce fond), accueil aéré */

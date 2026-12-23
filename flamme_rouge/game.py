@@ -536,6 +536,20 @@ class Game:
 
     # ------------------------------------------------------------ Grand Tour
 
+    def tokens_passed(self, stack: TokenStack) -> int:
+        """Combien de coureurs sont déjà entrés sur la case de la pile ou l'ont dépassée."""
+        return sum(r.position >= stack.square for r in self.all_riders)
+
+    def shown_tokens(self) -> list[TokenStack]:
+        """Les piles comme on les montre : un jeton est pris dès qu'un coureur passe la case, sans attendre la fin du
+        tour (c'est là seulement qu'on sait qui prend lequel : le plus avancé prend le plus haut)."""
+        shown = []
+        for stack in self.tokens:
+            left = max(0, self.tokens_passed(stack) - len(stack.won))
+            shown.append(TokenStack(stack.square, stack.kind, stack.values[left:], stack.major,
+                                    stack.won + stack.values[:left]))
+        return shown
+
     def _take_tokens(self) -> None:
         """Jetons Majeur/Mineur : chaque coureur qui est entré sur la case d'une pile ou l'a dépassée ce tour-ci
         en prend un ; le plus avancé en fin de tour prend le plus haut."""
@@ -546,6 +560,7 @@ class Game:
                 if not stack.values:
                     break
                 value = stack.values.pop(0)
+                stack.won.append(value)
                 self.points[stack.kind][rider] = self.points[stack.kind].get(rider, 0) + value
                 self.last_tokens.append((rider, stack, value))
                 self.token_log.append(TokenWin(rider, stack.kind, value, stack.major, stack.square, self.turn + 1,

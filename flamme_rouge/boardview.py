@@ -346,29 +346,38 @@ def jersey_primitives(cx: float, cy: float, size: float, kind: str, value: Optio
     return prims
 
 
-def _token_jerseys(prims: list, squares, tokens, track: Track, shown, tr, scale: float) -> None:
-    """Grand Tour : à côté de chaque pile de jetons, un petit maillot avec la valeur du prochain jeton à gagner
-    (vert = Sprint, à pois = Montagne), la case où il se gagne et la suite de la pile en petit ; en travers de la
-    route, un trait de la même couleur à l'entrée de cette case (l'arrivée a déjà son damier)."""
+def _token_flags(prims: list, squares, tokens, track: Track, shown, tr, scale: float) -> None:
+    """Grand Tour : au bord de la case de chaque pile de jetons, un petit drapeau avec ses points (vert = Sprint, blanc
+    et rouge = Montagne), barrés une fois pris ; en travers de la route, un trait de la même couleur à l'entrée de
+    cette case (l'arrivée a déjà son damier)."""
     shown = set(shown)
-    size = max(16.0, min(30.0, 0.75 * scale))
+    font = 8 if scale < 24 else 10
+    step, h = font * 1.5, font * 1.9
     for stack in tokens:
         square = min(stack.square, len(squares) - 1)
         if square not in shown:
             continue
-        lanes = squares[square].lanes
+        mountain, done = stack.kind == TOKEN_MOUNTAIN, not stack.values
+        color = "#64748b" if done else JERSEY_POLKA_DOT if mountain else JERSEY_GREEN
         if stack.square < len(track):
             (x0, y0), (x1, y1) = tr(squares[square].lb), tr(squares[square].rb)
-            color = "#64748b" if not stack.values else JERSEY_POLKA_DOT if stack.kind == TOKEN_MOUNTAIN else JERSEY_GREEN
             prims.append(("line", x0, y0, x1, y1, color, 5))
-        x, y = tr(point_on_road(squares, square, lanes + 1.6))
-        value = stack.values[0] if stack.values else None
-        prims.extend(jersey_primitives(x, y, size, stack.kind, value, dim=not stack.values))
-        rest = " · ".join(str(v) for v in stack.values[1:])
-        caption = ("puis " + rest) if rest else ("dernier jeton" if stack.values else "plus de jeton")
-        where = "arrivée" if stack.square >= len(track) else f"case {stack.square}"
-        prims.append(("text", x, y + size * 0.5 + 8, where, "#ffffff", 8, True, "center"))
-        prims.append(("text", x, y + size * 0.5 + 20, caption, pal.MUTED, 7, False, "center"))
+        x, y = tr(point_on_road(squares, square, squares[square].lanes + 0.2))
+        side = 1 if x >= tr(squares[square].center)[0] else -1  # le drapeau flotte vers l'extérieur de la route
+        values = stack.won + stack.values
+        w = step * len(values) + 4
+        top = y - h * 1.8
+        left = x if side > 0 else x - w
+        fill, ink = ("#ffffff", "#b91c1c") if mountain and not done else (color, "#ffffff")
+        prims.append(("line", x, y, x, top, "#f8fafc", 2))
+        prims.append(("rect", left, top, left + w, top + h, fill, color, 2))
+        for i, value in enumerate(values):
+            taken = i < len(stack.won)
+            cx, cy = left + 2 + step * (i + 0.5), top + h / 2
+            tint = _mix(ink, fill, 0.35) if taken else ink
+            prims.append(("text", cx, cy, str(value), tint, font, True, "center"))
+            if taken:
+                prims.append(("line", cx - step * 0.4, cy, cx + step * 0.4, cy, ink, 2))
 
 
 TIMING_TILE_FILL, TIMING_TILE_EDGE, TIMING_TILE_TEXT = "#0f172a", "#facc15", "#fde68a"
@@ -548,7 +557,7 @@ def map_primitives(
                 _slope_chevrons(prims, squares, s, track.kind(s), tr, 3 if scale >= 25 else 2)
     _surface_labels(prims, squares, track, shown, tr, scale)
     if getattr(game, "tokens", None):
-        _token_jerseys(prims, squares, game.tokens, track, shown, tr, scale)
+        _token_flags(prims, squares, game.shown_tokens(), track, shown, tr, scale)
     if getattr(game, "tour", False):
         _timing_tile(prims, squares, track, shown, tr, scale)
     if track.start and first <= track.start <= last:

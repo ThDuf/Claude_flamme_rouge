@@ -763,7 +763,7 @@ function checkerTexture() {
 }
 
 // Grand Tour : les cases où se gagnent les points de Sprint (vert) et de Montagne (à pois). Une bande à l'entrée de la
-// case (l'arrivée a déjà son damier), la case teintée, et une pancarte : maillot, case, points (barrés une fois pris).
+// case (l'arrivée a déjà son damier), la case teintée, et un petit drapeau au bord de la route : les points, barrés une fois pris.
 const SPOT_COLORS = { vert: "#22c55e", pois: "#e11d2e" }, SPOT_DONE = "#64748b";
 const SPOT_BAND = 0.3; // largeur de la bande, en fraction de case
 
@@ -796,24 +796,23 @@ function spotsView(road, spots) {
       if (!band.material.map) band.material.color.set(color);
       group.add(band);
     }
-    const div = document.createElement("div"), dot = document.createElement("span"), values = document.createElement("span");
-    div.className = "spot3d " + spot.jersey + (done ? " done" : "");
-    dot.className = "jersey-dot " + spot.jersey;
-    values.className = "spot-values";
+    const flag = document.createElement("div"), cloth = document.createElement("div");
+    cloth.className = "spot-values";
     spot.values.forEach((v, i) => {
       const b = document.createElement("b");
       b.textContent = v;
       if (i < spot.taken) b.className = "taken";
-      values.append(b);
+      cloth.append(b);
     });
-    div.append(dot, `${spot.label} · ${spot.finish ? "arrivée" : "case " + spot.square}`, values);
-    const tag = new CSS2DObject(div);
-    road.point(s, road.squares[s].lanes + 0.8, tag.position); // à gauche de la route : les numéros sont à droite
+    flag.append(cloth);
+    const tag = new CSS2DObject(flag);
+    tag.center.y = 1; // le pied du mât est posé au bord de la route (à l'arrivée, plus loin : « ARRIVÉE » est au milieu)
+    road.point(s, road.squares[s].lanes + (spot.finish ? 1.3 : 0), tag.position);
     const middle = road.point(s, (road.squares[s].lanes - 1) / 2), p = new THREE.Vector3(), q = new THREE.Vector3();
-    tag.onBeforeRender = (_renderer, _scene, camera) => { // toujours vers l'extérieur de la route, quel que soit l'angle
-      const outside = p.copy(tag.position).project(camera).x < q.copy(middle).project(camera).x;
-      tag.center.x = outside ? 1 : 0;
-      if (spot.finish) tag.center.x += outside ? 0.2 : -0.2; // laisse la place à « ARRIVÉE »
+    tag.onBeforeRender = (_renderer, _scene, camera) => { // il flotte vers l'extérieur de la route, quel que soit l'angle
+      const left = p.copy(tag.position).project(camera).x < q.copy(middle).project(camera).x;
+      tag.center.x = left ? 1 : 0;
+      flag.className = `flag3d ${spot.jersey}${done ? " done" : ""}${left ? " left" : ""}`;
     };
     group.add(tag);
   }

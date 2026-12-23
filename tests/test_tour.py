@@ -190,18 +190,28 @@ def test_jersey_markers_show_the_next_token_on_the_map_and_profile():
     fills = lambda prims: [p[2] for p in prims if p[0] == "poly"]
     texts = lambda prims: [p[3] for p in prims if p[0] == "text"]
     prims = map_primitives(g)
-    assert JERSEY_GREEN in fills(prims) and JERSEY_POLKA in fills(prims)
-    first = g.tokens[0]
-    assert str(first.values[0]) in texts(prims) and "puis " + " · ".join(map(str, first.values[1:])) in texts(prims)
-    climb = next(s for s in g.tokens if s.kind == MOUNTAIN)
-    assert f"case {climb.square}" in texts(prims) and "arrivée" in texts(prims)  # la case exacte
-    first.values.clear()  # pile vide : maillot grisé
-    assert "plus de jeton" in texts(map_primitives(g))
+    flags = [p[5] for p in prims if p[0] == "rect"]
+    assert JERSEY_GREEN in flags and JERSEY_POLKA in flags
+    assert all(str(v) in texts(prims) for stack in g.tokens for v in stack.values)  # un drapeau : tous les points
     profile = profile_primitives(track, 1000, 100, riders=g.riders, tokens=g.tokens)
     assert JERSEY_GREEN in fills(profile)
     assert fills(jersey_primitives(50, 50, 20, SPRINT, 5))[0] == JERSEY_GREEN
     assert "5" in texts(jersey_primitives(50, 50, 20, MOUNTAIN, 5))
     assert Game(track, num_teams=2, seed=0).tokens == []  # pas de jetons hors Grand Tour
+
+
+def test_a_token_is_shown_taken_as_soon_as_a_rider_passes():
+    g = Game(Track("." * 20), num_teams=2, seed=0, tour=True, tokens=[TokenStack(10, SPRINT, [5, 3, 1], True)])
+    place(g, (8, 0), (9, 0), (4, 0), (2, 0))
+    g.turn_start = {r: r.position for r in g.riders}
+    shown = lambda: [(s.won, s.values) for s in g.shown_tokens()]
+    assert shown() == [([], [5, 3, 1])]
+    place(g, (10, 0), (9, 0), (4, 0), (2, 0))  # pendant le tour : le 5 est barré, pas encore attribué
+    assert shown() == [([5], [3, 1])] and g.tokens[0].values == [5, 3, 1] and not g.token_log
+    g.check_finish()
+    assert shown() == [([5], [3, 1])] and g.token_log[0].value == 5  # compté une seule fois
+    place(g, (12, 0), (11, 0), (10, 0), (10, 1))
+    assert shown() == [([5, 3, 1], [])]
 
 
 def test_token_wins_and_arrivals_explain_themselves():
