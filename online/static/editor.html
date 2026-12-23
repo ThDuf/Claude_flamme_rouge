@@ -7,74 +7,100 @@
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="editor.css">
+  <!-- vue 3D : Three.js n'est chargé que si on la demande -->
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three-0.170.0/three.module.min.js",
+                   "three/addons/": "/vendor/three-0.170.0/addons/" } }
+  </script>
 </head>
-<body>
-  <header class="top">
-    <div class="logo"><img src="logo.svg" alt="">FLAMME <span>ROUGE</span></div>
-    <div class="subtitle">Éditeur de parcours · assemble les tuiles comme dans la boîte</div>
-    <a class="room-chip" href="/">⟵ Retour au jeu</a>
+<body class="atelier">
+  <header class="bar">
+    <a class="home" href="/" title="Retour au jeu" aria-label="Retour au jeu"><img src="logo.svg" alt=""></a>
+    <input id="name" maxlength="40" placeholder="Mon parcours" aria-label="Nom du parcours">
+    <button id="undo" class="icon" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+    <button id="redo" class="icon" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+    <span class="spacer"></span>
+    <button id="open">Ouvrir</button>
+    <div class="menu">
+      <button aria-haspopup="true" aria-expanded="false" data-menu="random-menu">Au hasard ▾</button>
+      <div id="random-menu" class="menu-list hidden">
+        <button data-style="plat">Étape de plaine</button>
+        <button data-style="vallonne">Étape vallonnée</button>
+        <button data-style="montagne">Étape de montagne</button>
+        <hr>
+        <button id="complete">Finir le mien avec le reste de la boîte</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="icon" aria-haspopup="true" aria-expanded="false" aria-label="Plus" title="Plus" data-menu="more-menu">⋯</button>
+      <div id="more-menu" class="menu-list hidden">
+        <button id="clear">Nouveau parcours</button>
+        <hr>
+        <button id="save" class="hidden">Enregistrer dans « Mes parcours »</button>
+        <button id="share">Copier le lien du parcours</button>
+        <button id="download">Télécharger le fichier</button>
+        <button id="import">Importer un fichier…</button>
+        <hr>
+        <button id="unlimited" role="menuitemcheckbox" aria-checked="false">Tuiles illimitées</button>
+        <button id="help">Aide et raccourcis</button>
+      </div>
+    </div>
+    <button id="play" class="primary">Jouer ▶</button>
+    <input type="file" id="import-file" accept=".json,application/json" class="hidden">
   </header>
 
-  <main class="screen editor">
-    <div class="editor-grid">
-      <!-- 1. la palette des tuiles de la boîte -->
-      <section class="card">
-        <h3>1 · Choisis une tuile de la boîte</h3>
-        <div class="segmented" id="sides"></div>
-        <div id="palette" class="palette"></div>
-        <p class="muted small">Double-clic : pose la tuile après la sélection (ou à la fin).</p>
-        <h3>2 · Place-la</h3>
-        <div class="row gap wrap">
-          <button class="primary" id="append">À la fin</button>
-          <button id="insert">Après la sélection</button>
-          <button id="replace">Remplacer</button>
-        </div>
-      </section>
-
-      <!-- la liste des tuiles du parcours -->
-      <section class="card">
-        <h3>Parcours (départ → arrivée)</h3>
-        <ol id="plan" class="plan-list"></ol>
-        <div class="muted small">Tuile sélectionnée</div>
-        <div class="row gap wrap">
-          <button id="up">◀ Vers le départ</button>
-          <button id="down">Vers l'arrivée ▶</button>
-        </div>
-        <div class="row gap wrap plan-more">
-          <button id="remove">Supprimer</button>
-          <button id="undo">↶ Annuler</button>
-          <button id="clear">Tout effacer</button>
-        </div>
-      </section>
-
-      <!-- l'aperçu -->
-      <section class="card">
-        <h3>Aperçu</h3>
-        <canvas id="preview" width="700" height="470"></canvas>
-        <canvas id="profile" width="700" height="110"></canvas>
-      </section>
+  <main id="stage">
+    <canvas id="map" aria-label="Carte du parcours"></canvas>
+    <div id="view3d" class="board3d hidden"></div>
+    <div id="context" class="context hidden" role="toolbar" aria-label="Tuile choisie">
+      <b id="context-name"></b>
+      <button id="up" class="icon" title="Vers le départ (Maj+←)" aria-label="Vers le départ">◀</button>
+      <button id="down" class="icon" title="Vers l'arrivée (Maj+→)" aria-label="Vers l'arrivée">▶</button>
+      <button id="flip" title="Autre face de la tuile (R)">Retourner</button>
+      <button id="replace" title="La prochaine tuile prise dans la boîte prend sa place" aria-pressed="false">Remplacer</button>
+      <button id="remove" title="Remettre dans la boîte (Suppr)">Enlever</button>
     </div>
-
-    <section class="card editor-bottom">
-      <div id="summary" class="editor-summary"></div>
-      <div id="issues" class="issues"></div>
-      <div class="row gap wrap">
-        <label class="row gap">Ouvrir <select id="open"></select></label>
-        <button id="import">Importer un fichier…</button>
-        <input type="file" id="import-file" accept=".json,application/json" class="hidden">
-        <button id="download">Télécharger le fichier</button>
-        <span class="spacer"></span>
-        <span id="save-box" class="row gap hidden">
-          <input id="save-name" maxlength="40" placeholder="Nom du parcours">
-          <button class="primary" id="save">Enregistrer dans « Mes parcours »</button>
-        </span>
-      </div>
-      <p id="save-note" class="muted small"></p>
-      <p class="error" id="editor-error"></p>
-    </section>
+    <div id="notes" class="notes" role="status"></div>
+    <div class="view-tools">
+      <button id="fit" class="icon" title="Tout voir (0)" aria-label="Tout voir">⛶</button>
+      <button id="toggle3d" title="Le parcours en 3D" aria-pressed="false">3D</button>
+    </div>
   </main>
 
+  <section class="relief" aria-label="Profil du parcours">
+    <div id="stats"></div>
+    <canvas id="profile"></canvas>
+  </section>
+
+  <section id="box" class="box" aria-label="Les tuiles de la boîte"></section>
+  <canvas id="carried" class="hidden" aria-hidden="true"></canvas>
+
+  <dialog id="gallery">
+    <div class="dialog-head"><h2>Ouvrir un parcours</h2><button class="icon" data-close aria-label="Fermer">✕</button></div>
+    <div id="gallery-list"></div>
+  </dialog>
+  <dialog id="help-box">
+    <div class="dialog-head"><h2>Construire un parcours</h2><button class="icon" data-close aria-label="Fermer">✕</button></div>
+    <p>En bas, les tuiles de la boîte avec leurs deux faces : plate au-dessus, montagne au-dessous. Touche une face, la
+      tuile se pose au ⊕ de la carte. À la souris, la survoler montre d'abord le résultat.</p>
+    <p>Sur la carte, touche une tuile pour la choisir : la suivante se posera juste après elle. Glisse-la pour la
+      déplacer, ou vers le bas pour la remettre dans la boîte. Une tuile déjà posée (cadre doré dans la boîte) se
+      retourne en touchant son autre face.</p>
+    <p>Glisse l'herbe pour bouger la carte ; molette ou deux doigts pour zoomer.</p>
+    <dl>
+      <dt>← →</dt><dd>tuile précédente, suivante</dd>
+      <dt>Maj + ← →</dt><dd>déplacer la tuile</dd>
+      <dt>R</dt><dd>retourner la tuile</dd>
+      <dt>Suppr</dt><dd>enlever la tuile</dd>
+      <dt>Ctrl + Z, Ctrl + Y</dt><dd>annuler, rétablir</dd>
+      <dt>0</dt><dd>tout voir</dd>
+      <dt>Échap</dt><dd>ne plus rien choisir</dd>
+    </dl>
+  </dialog>
+
   <script src="draw.js"></script>
+  <script src="trace.js"></script>
   <script src="editor.js"></script>
 </body>
 </html>

@@ -1,33 +1,34 @@
 """Éditeur de parcours dans le navigateur : ce que le serveur calcule pour lui (sans état).
 
-La page garde le parcours en cours (liste de tuiles) et l'envoie à chaque modification ; le serveur renvoie
-l'aperçu, le profil, le comptage et les erreurs, avec les mêmes fonctions que l'éditeur de bureau.
-Enregistrer dans le dossier `parcours/` n'est possible que sur un serveur local (python main.py) : sur Render,
-la page propose de télécharger le fichier à la place.
+La page garde le parcours en cours (liste de tuiles) et le dessine elle-même (online/static/trace.js) ; elle l'envoie à
+chaque modification et le serveur répond avec les règles : erreurs, avertissements, cols. Il compose aussi des
+parcours au hasard, donne la route en 3D et crée une partie sur le parcours en cours.
+Enregistrer dans le dossier `parcours/` n'est possible que sur un serveur local (python main.py).
 """
 from __future__ import annotations
 
 import json
 import os
 import re
-from typing import Optional
 
-from flamme_rouge.boardview import plan_preview_primitives, profile_primitives, tile_card_primitives
-from flamme_rouge.official import official_tile
-from flamme_rouge.plan import FLAT_SIDE, MOUNTAIN_SIDE, PELOTON_SIDE, letter_for_tile, side_letters
+from flamme_rouge.boardview import climbs
+from flamme_rouge.catalog import choice_from_tiles
+from flamme_rouge.generator import STYLES, generate
+from flamme_rouge.official import OFFICIAL_TILES, PELOTON_TILES
+from flamme_rouge.scene import build_scene
 from flamme_rouge.tiles import (
-    ERROR, FILE_VERSION, Tile, example_plan, has_errors, plan_from_json, plan_to_json, plan_to_track, summary,
-    validate,
+    ERROR, FILE_VERSION, KIND_FINISH, KIND_SHARP, KIND_SOFT, KIND_START, KIND_STRAIGHT, Tile, example_plan, has_errors,
+    plan_from_json, plan_to_json, plan_to_track, validate,
 )
 
-from .rooms import Lobby, OnlineError
+from .rooms import Lobby, OnlineError, Player, Room
 
-CARD_W, CARD_H = 96, 50
-PREVIEW_W, PREVIEW_H, PROFILE_H = 700, 470, 110
 MAX_TILES = 80
 NAME_MAX = 40
-SIDES = [(FLAT_SIDE, "Plates a–u"), (MOUNTAIN_SIDE, "Montagne A–U"), (PELOTON_SIDE, "Peloton")]
-EXAMPLE_KEY = "exemple"
+KIND_GROUPS = [(KIND_START, "Départ"), (KIND_FINISH, "Arrivée"), (KIND_STRAIGHT, "Lignes droites"),
+               (KIND_SOFT, "Virages doux"), (KIND_SHARP, "Virages serrés")]
+GROUP_EDITOR = "Créé dans l'éditeur"
+DEFAULT_NAME = "Mon parcours"
 
 
 def tile_json(tile: Tile) -> dict:
@@ -49,52 +50,70 @@ def parse_tiles(items) -> list[Tile]:
         raise OnlineError(str(exc)) from exc
 
 
-def catalog() -> dict:
-    """Les tuiles de la boîte, face par face, avec leur petite carte dessinée."""
-    sides, cards = [], {}
-    for side, label in SIDES:
-        letters = side_letters(side)
-        sides.append({"key": side, "label": label, "letters": letters})
-        for letter in letters:
-            tile = official_tile(letter)
-            cards[letter] = {"tile": tile_json(tile), "label": tile.label,
-                             "prims": tile_card_primitives(tile, CARD_W, CARD_H)}
-    return {"sides": sides, "cards": cards, "card_size": [CARD_W, CARD_H]}
-
-
-def check(items, selected: Optional[int] = None) -> dict:
-    """Aperçu, profil (si le parcours est jouable), comptage et messages du parcours en cours."""
+def playable_tiles(items) -> list[Tile]:
     tiles = parse_tiles(items)
-    if selected is not None and not (isinstance(selected, int) and 0 <= selected < len(tiles)):
-        selected = None
+    problems = [i.text for i in validate(tiles) if i.level == ERROR]
+    if problems:
+        raise OnlineError("Ce parcours a des erreurs : " + " ".join(problems))
+    return tiles
+
+
+def catalog() -> dict:
+    """Les tuiles de la boîte, rangées par type : chacune avec ses deux faces (b et B), puis celles de Peloton."""
+    groups = []
+    for kind, label in KIND_GROUPS:
+        letters = sorted(c for c, t in OFFICIAL_TILES.items() if c.islower() and t.kind == kind)
+        groups.append({"kind": kind, "label": label, "tiles": [[c, c.upper()] for c in letters]})
+    groups.append({"kind": "peloton", "label": "Extension Peloton", "tiles": [[n] for n in PELOTON_TILES]})
+    faces = {c: {**tile_json(t), "label": t.label} for c, t in {**OFFICIAL_TILES, **PELOTON_TILES}.items()}
+    return {"groups": groups, "faces": faces}
+
+
+def check(items) -> dict:
+    """Ce que les règles disent du parcours en cours : messages, jouable ou non, nom des tuiles, cols."""
+    tiles = parse_tiles(items)
     issues = validate(tiles)
     playable = not has_errors(issues)
     return {
-        "preview": plan_preview_primitives(tiles, PREVIEW_W, PREVIEW_H, selected),
-        "profile": profile_primitives(plan_to_track(tiles), PREVIEW_W, PROFILE_H) if playable else None,
-        "size": [PREVIEW_W, PREVIEW_H, PROFILE_H],
-        "summary": summary(tiles),
-        "issues": [{"level": "error" if i.level == ERROR else "warning", "text": i.text} for i in issues],
+        "issues": [{"level": "error" if i.level == ERROR else "warning", "text": i.text, "tile": i.tile} for i in issues],
         "playable": playable,
         "labels": [t.label for t in tiles],
-        "letters": [letter_for_tile(t) for t in tiles],
+        "climbs": [list(c) for c in climbs(plan_to_track(tiles))] if playable else [],
     }
 
 
 def openable(lobby: Lobby) -> list[dict]:
-    """Les parcours qu'on peut ouvrir dans l'éditeur : l'exemple, puis tous ceux du salon faits de tuiles."""
-    out = [{"key": EXAMPLE_KEY, "label": "Parcours d'exemple", "group": "Exemple"}]
-    out += [{"key": c.key, "label": c.label, "group": c.group} for c in lobby.choices() if c.tiles]
+    """Les parcours qu'on peut ouvrir dans l'éditeur, avec leurs tuiles (la page en dessine la vignette)."""
+    out = [{"label": "Parcours d'exemple", "group": "Exemple", "tiles": [tile_json(t) for t in example_plan()]}]
+    out += [{"label": c.label, "group": c.group, "tiles": [tile_json(t) for t in c.tiles]}
+            for c in lobby.choices() if c.tiles]
     return out
 
 
-def load(lobby: Lobby, key: str) -> dict:
-    if key == EXAMPLE_KEY:
-        return {"label": "exemple", "tiles": [tile_json(t) for t in example_plan()]}
-    choice = next((c for c in lobby.choices() if c.key == key and c.tiles), None)
-    if choice is None:
-        raise OnlineError("Parcours inconnu.")
-    return {"label": choice.label, "tiles": [tile_json(t) for t in choice.tiles]}
+def random_plan(style, items=None) -> dict:
+    """Un parcours au hasard ; avec `items`, la suite du parcours commencé, avec le reste de la boîte."""
+    if style not in STYLES:
+        raise OnlineError("Style de parcours inconnu.")
+    tiles = generate(style, parse_tiles(items or []))
+    if tiles is None:
+        raise OnlineError("Impossible de continuer ce parcours sans que la route se recoupe : enlève quelques tuiles.")
+    return {"tiles": [tile_json(t) for t in tiles]}
+
+
+def scene(name, items) -> dict:
+    """La route du parcours pour la vue 3D (board3d.js)."""
+    return build_scene(plan_to_track(playable_tiles(items)), track_name(name))
+
+
+def play(lobby: Lobby, player_name, name, items) -> tuple[Room, Player]:
+    """Une nouvelle partie sur ce parcours, que seul ce salon voit : rien n'est écrit sur le serveur."""
+    label = track_name(name)
+    choice = choice_from_tiles(f"editeur:{label}", label, GROUP_EDITOR, playable_tiles(items))
+    return lobby.create(player_name, own=choice)
+
+
+def track_name(name) -> str:
+    return " ".join(str(name or "").split())[:NAME_MAX] or DEFAULT_NAME
 
 
 def clean_file_name(name) -> str:
@@ -108,9 +127,7 @@ def clean_file_name(name) -> str:
 
 def save(lobby: Lobby, name, items) -> dict:
     """Enregistre le parcours dans `parcours/` (serveur local seulement) ; il apparaît dans « Mes parcours »."""
-    tiles = parse_tiles(items)
-    if has_errors(validate(tiles)):
-        raise OnlineError("Ce parcours a des erreurs : corrige-les avant de l'enregistrer.")
+    tiles = playable_tiles(items)
     name = clean_file_name(name)
     folder = lobby.parcours_dir
     os.makedirs(folder, exist_ok=True)

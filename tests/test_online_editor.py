@@ -1,4 +1,4 @@
-"""Éditeur de parcours dans le navigateur : catalogue des tuiles, vérification, ouverture, enregistrement local."""
+"""Éditeur de parcours dans le navigateur : catalogue, règles, hasard, partie directe, enregistrement local."""
 import json
 import os
 
@@ -14,43 +14,82 @@ def call(api, path, method="POST", **body):
 
 
 def example(api):
-    return call(api, "/api/editor/load", "GET", key="exemple")["tiles"]
+    return call(api, "/api/editor/open", "GET")["parcours"][0]["tiles"]
 
 
-def test_catalog_has_the_three_sides_of_the_box():
+def test_catalog_is_the_box_with_two_faces_per_tile():
     cat = call(Api(), "/api/editor/tiles", "GET")
-    sides = {s["key"]: s["letters"] for s in cat["sides"]}
-    assert len(sides["plat"]) == 21 and len(sides["montagne"]) == 21 and sides["peloton"]
-    card = cat["cards"]["b"]
-    assert card["prims"] and card["tile"]["letter"] == "b"
+    groups = {g["kind"]: g["tiles"] for g in cat["groups"]}
+    assert {k: len(v) for k, v in groups.items()} == {
+        "start": 1, "finish": 1, "straight": 7, "soft": 6, "sharp": 6, "peloton": 9}
+    assert ["b", "B"] in groups["straight"] and ["2"] in groups["peloton"]
+    for group in cat["groups"]:
+        for faces in group["tiles"]:
+            assert all(cat["faces"][c]["letter"] == c and cat["faces"][c]["label"] for c in faces)
 
 
-def test_check_gives_preview_profile_and_issues():
+def test_check_gives_issues_labels_and_climbs():
     api = Api()
     tiles = example(api)
-    ok = call(api, "/api/editor/check", tiles=tiles, selected=2)
-    assert ok["playable"] and ok["profile"] and ok["preview"] and ok["summary"]
-    assert len(ok["labels"]) == len(tiles)
+    ok = call(api, "/api/editor/check", tiles=tiles)
+    assert ok["playable"] and len(ok["climbs"]) == 2 and len(ok["labels"]) == len(tiles)
     broken = call(api, "/api/editor/check", tiles=tiles[:-1])  # sans l'arrivée
-    assert not broken["playable"] and broken["profile"] is None
+    assert not broken["playable"] and broken["climbs"] == []
     assert any(i["level"] == "error" for i in broken["issues"])
-    empty = call(api, "/api/editor/check", tiles=[])
-    assert not empty["playable"] and empty["preview"]
-    with pytest.raises(OnlineError):
-        call(api, "/api/editor/check", tiles=[{"kind": "inconnu"}])
-    with pytest.raises(OnlineError):
-        call(api, "/api/editor/check", tiles="pas une liste")
+    assert not call(api, "/api/editor/check", tiles=[])["playable"]
+    sharp = {"kind": "sharp", "direction": "L", "cells": "ff"}
+    loop = call(api, "/api/editor/check", tiles=[tiles[0]] + [sharp] * 5 + [tiles[-1]])
+    assert any(i["level"] == "error" and i["tile"] is not None for i in loop["issues"])
+    for bad in ([{"kind": "inconnu"}], "pas une liste", tiles * 9):
+        with pytest.raises(OnlineError):
+            call(api, "/api/editor/check", tiles=bad)
 
 
-def test_open_lists_tracks_made_of_tiles_and_loads_them():
+def test_open_lists_tracks_with_their_tiles():
+    listed = call(Api(), "/api/editor/open", "GET")["parcours"]
+    assert listed[0]["group"] == "Exemple"
+    assert {"Parcours officiels", "Extension Peloton", "Circuits de base"} <= {p["group"] for p in listed}
+    assert all(p["tiles"] for p in listed)
+
+
+def test_random_tracks_and_completion():
     api = Api()
-    listed = call(api, "/api/editor/open", "GET")["parcours"]
-    assert listed[0]["key"] == "exemple"
-    official = next(p for p in listed if p["key"].startswith("officiel:"))
-    loaded = call(api, "/api/editor/load", "GET", key=official["key"])
-    assert loaded["label"] == official["label"] and loaded["tiles"]
+    tiles = call(api, "/api/editor/random", style="montagne")["tiles"]
+    assert len(tiles) == 21 and call(api, "/api/editor/check", tiles=tiles)["issues"] == []
+    longer = call(api, "/api/editor/random", style="plat", tiles=tiles[:5])["tiles"]
+    assert longer[:5] == tiles[:5] and len(longer) == 21
     with pytest.raises(OnlineError):
-        call(api, "/api/editor/load", "GET", key="nulle part")
+        call(api, "/api/editor/random", style="lunaire")
+    with pytest.raises(OnlineError):
+        call(api, "/api/editor/random", style="plat", tiles=[tiles[-1], tiles[0]])  # l'arrivée avant le départ
+
+
+def test_scene_for_the_3d_view():
+    api = Api()
+    tiles = example(api)
+    scene = call(api, "/api/editor/scene", tiles=tiles, name="")
+    assert scene["name"] == "Mon parcours" and scene["n"] == 59 and len(scene["squares"]) > 60
+    with pytest.raises(OnlineError):
+        call(api, "/api/editor/scene", tiles=tiles[:-1], name="x")
+
+
+def test_play_opens_a_room_on_the_track_even_online(tmp_path):
+    api = Api(Lobby(str(tmp_path)))  # site en ligne
+    tiles = example(api)
+    host = call(api, "/api/editor/play", player="Alice", name="  Tour du   lac ", tiles=tiles)
+    lobby = call(api, "/api/state", "GET", code=host["code"], token=host["token"])["lobby"]
+    assert lobby["parcours_label"] == "Tour du lac" and not lobby["simple_menu"]
+    assert [p["group"] for p in lobby["hidden_parcours"]] == ["Créé dans l'éditeur"]
+    call(api, "/api/start", code=host["code"], token=host["token"])
+    assert "race" in call(api, "/api/state", "GET", code=host["code"], token=host["token"])
+    # les autres salons ne le voient pas, et rien n'est écrit sur le serveur
+    other = call(api, "/api/create", name="Bob")
+    assert not call(api, "/api/state", "GET", code=other["code"], token=other["token"])["lobby"]["hidden_parcours"]
+    assert not os.listdir(tmp_path)
+    with pytest.raises(OnlineError):
+        call(api, "/api/editor/play", player="Alice", name="Cassé", tiles=tiles[:-1])
+    with pytest.raises(OnlineError):
+        call(api, "/api/editor/play", player="", name="x", tiles=tiles)
 
 
 def test_saving_is_for_the_local_server_only(tmp_path):

@@ -187,7 +187,7 @@ def clean_name(name) -> str:
 class Room:
     code: str
     choices: list[Choice]
-    hidden: list[Choice] = field(default_factory=list)  # parcours cachés ouverts par un lien secret (ce salon seul)
+    hidden: list[Choice] = field(default_factory=list)  # parcours connus de ce salon seul (lien secret, éditeur)
     simple_menu: bool = False  # menu simple (lien secret) : seulement le nombre d'équipes et la météo
     players: dict[str, Player] = field(default_factory=dict)
     host: Optional[str] = None  # jeton de l'hôte
@@ -820,8 +820,9 @@ class Lobby:
             else:
                 self._choices[:] = fresh
 
-    def create(self, name, secret=None) -> tuple[Room, Player]:
-        """`secret` : le mot d'un lien secret ; s'il ouvre un parcours caché, la partie le choisit d'emblée."""
+    def create(self, name, secret=None, own: Optional[Choice] = None) -> tuple[Room, Player]:
+        """`secret` : le mot d'un lien secret ; s'il ouvre un parcours caché, la partie le choisit d'emblée.
+        `own` : un parcours fait dans l'éditeur, que seule cette partie connaît ; elle le choisit aussi."""
         clean_name(name)
         with self.lock:
             self._forget_idle()
@@ -830,7 +831,7 @@ class Lobby:
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
             while code in self.rooms:
                 code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
-            hidden, simple = hidden_choice(secret)
+            hidden, simple = (own, False) if own else hidden_choice(secret)
             room = Room(code, self.choices(), hidden=[hidden] if hidden else [], simple_menu=simple)
             self.rooms[code] = room
         with room.lock:
