@@ -97,7 +97,7 @@ quelques cartes du paquet et certaines cartes ont un pouvoir :
 - Pendant une étape : maillot porté par
   le leader de chaque classement (sur la carte et en anneau sur le profil).
 - Où prendre des points : en 3D, la case est teintée (vert = Sprint, rouge = Montagne), avec une bande à son entrée
-  et un petit drapeau avec les points ; un trait et le même drapeau sur la carte plate, un maillot (valeur du
+  et un vrai drapeau planté au bord de la route, avec les points ; un trait et le même drapeau sur la carte plate, un maillot (valeur du
   prochain jeton) sur le profil, et la liste au-dessus de la carte (`Room._tour_spots`). Un point est barré dès
   qu'un coureur passe la case ; qui prend quel jeton se décide en fin de tour (`Game.shown_tokens`).
 - Tuile Chronométrage dessinée dans les cases après la ligne (+50 … +0) ; jetons Temps (« 1' », « 2' »…) près des

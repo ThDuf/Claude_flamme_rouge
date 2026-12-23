@@ -765,6 +765,7 @@ function checkerTexture() {
 // Grand Tour : les cases où se gagnent les points de Sprint (vert) et de Montagne (à pois). Une bande à l'entrée de la
 // case (l'arrivée a déjà son damier), la case teintée, et un petit drapeau au bord de la route : les points, barrés une fois pris.
 const SPOT_COLORS = { vert: "#22c55e", pois: "#e11d2e" }, SPOT_DONE = "#64748b";
+const FLAG_TOP = 2.3, FLAG_W = 1.7, FLAG_H = 0.8; // le mât, plus haut que les coureurs, et la toile (en cases)
 const SPOT_BAND = 0.3; // largeur de la bande, en fraction de case
 
 function polkaTexture() {
@@ -785,7 +786,7 @@ function polkaTexture() {
 }
 
 function spotsView(road, spots) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), flags = [];
   for (const spot of spots) {
     const s = Math.min(spot.square, road.squares.length - 1), done = spot.taken >= spot.values.length;
     const color = done ? SPOT_DONE : SPOT_COLORS[spot.jersey];
@@ -796,27 +797,73 @@ function spotsView(road, spots) {
       if (!band.material.map) band.material.color.set(color);
       group.add(band);
     }
-    const flag = document.createElement("div"), cloth = document.createElement("div");
-    cloth.className = "spot-values";
-    spot.values.forEach((v, i) => {
-      const b = document.createElement("b");
-      b.textContent = v;
-      if (i < spot.taken) b.className = "taken";
-      cloth.append(b);
-    });
-    flag.append(cloth);
-    const tag = new CSS2DObject(flag);
-    tag.center.y = 1; // le pied du mât est posé au bord de la route (à l'arrivée, plus loin : « ARRIVÉE » est au milieu)
-    road.point(s, road.squares[s].lanes + (spot.finish ? 1.3 : 0), tag.position);
-    const middle = road.point(s, (road.squares[s].lanes - 1) / 2), p = new THREE.Vector3(), q = new THREE.Vector3();
-    tag.onBeforeRender = (_renderer, _scene, camera) => { // il flotte vers l'extérieur de la route, quel que soit l'angle
-      const left = p.copy(tag.position).project(camera).x < q.copy(middle).project(camera).x;
-      tag.center.x = left ? 1 : 0;
-      flag.className = `flag3d ${spot.jersey}${done ? " done" : ""}${left ? " left" : ""}`;
-    };
-    group.add(tag);
+    const flag = spotFlag(road, s, spot, done);
+    group.add(flag.group);
+    flags.push(flag);
   }
+  // les drapeaux tournent sur leur mât pour rester lisibles, et flottent vers l'extérieur de la route
+  group.userData.update = (camera) => {
+    const p = new THREE.Vector3(), q = new THREE.Vector3();
+    for (const { group: g, cloth, road: middle } of flags) {
+      g.rotation.y = Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z);
+      const left = p.copy(g.position).project(camera).x < q.copy(middle).project(camera).x;
+      cloth.position.x = (left ? -1 : 1) * (FLAG_W / 2 + 0.05);
+    }
+  };
   return group;
+}
+
+// un vrai drapeau planté au bord de la route : un mât, sa boule, et une toile avec les points (barrés une fois pris)
+function spotFlag(road, s, spot, done) {
+  const { left: [l], right: [r] } = road.paths(s), w = Math.hypot(l[0] - r[0], l[1] - r[1]);
+  // à gauche ou à droite de la route, là où il ne tombe pas sur une autre route ; à l'arrivée, à côté de l'arche
+  const spotsAround = (spot.finish ? [0.8, 0.6] : [0.35]).flatMap((out) => [lerp2(l, r, -out / w), lerp2(r, l, -out / w)]);
+  const [x, y] = spotsAround.find(([a, b]) => road.terrain.nearAt(a, -b) >= 0.12) || spotsAround[0];
+  const group = new THREE.Group(), base = road.heightAt(s, 0, 2);
+  group.position.set(x, base, -y);
+  const drop = Math.max(base - road.terrain.at(x, -y), 0) + 0.1, h = FLAG_TOP + drop;
+  const metal = new THREE.MeshLambertMaterial({ color: "#f8fafc" });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, h, 10), metal);
+  pole.position.y = h / 2 - drop;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), metal);
+  ball.position.y = FLAG_TOP + 0.05;
+  const shape = new THREE.PlaneGeometry(FLAG_W, FLAG_H, 16, 1), at = shape.attributes.position;
+  for (let i = 0; i < at.count; i++) at.setZ(i, 0.05 * Math.sin((at.getX(i) / FLAG_W) * Math.PI * 2)); // le vent
+  shape.computeVertexNormals();
+  const cloth = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ map: flagTexture(spot, done), side: THREE.DoubleSide }));
+  cloth.position.y = FLAG_TOP - FLAG_H / 2 - 0.04;
+  group.add(pole, ball, cloth);
+  group.traverse((o) => { o.castShadow = true; });
+  return { group, cloth, road: road.point(s, (road.squares[s].lanes - 1) / 2) };
+}
+
+function flagTexture(spot, done) {
+  const c = document.createElement("canvas");
+  c.width = 384; c.height = Math.round((384 * FLAG_H) / FLAG_W);
+  const ctx = c.getContext("2d"), mountain = spot.jersey === "pois";
+  const [fill, ink, edge] = done ? ["#64748b", "#ffffff", "#475569"]
+    : mountain ? ["#ffffff", "#b91c1c", SPOT_COLORS.pois] : ["#15803d", "#ffffff", "#ffffff"];
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, c.width - 14, c.height - 14);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 156px "Segoe UI", system-ui, sans-serif';
+  const step = (c.width - 50) / 3, first = c.width / 2 - (step * (spot.values.length - 1)) / 2, mid = c.height / 2;
+  spot.values.forEach((v, i) => {
+    const x = first + i * step, taken = i < spot.taken;
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = taken ? 0.5 : 1;
+    ctx.fillText(v, x, mid + 9);
+    ctx.globalAlpha = 1;
+    if (taken) ctx.fillRect(x - step * 0.42, mid - 6, step * 0.84, 12);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 // ------------------------------------------------------------------ les coureurs
@@ -1851,6 +1898,8 @@ export function createBoard3D(container, colors, { wholePlace = false } = {}) {
     if (road.place) road.place.party = list.some((r) => r.p >= road.data.n); // un coureur a passé la ligne : la fête
     if (road.decor) road.decor.update(animate ? t : 0); // les spectateurs sautillent
     controls.update();
+    camera.updateMatrixWorld();
+    if (spotsGroup) spotsGroup.userData.update(camera);
     renderer.render(scene, camera);
     labels.render(scene, camera);
   }
